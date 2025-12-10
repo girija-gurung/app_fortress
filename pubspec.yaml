@@ -1,0 +1,26 @@
+name: app_fortress
+description: Production-grade app security & anti-reverse engineering module with Play Integrity API, App Attest, SSL Pinning, Anti-Debug, and Native C protection
+version: 1.0.0
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: '>=3.10.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.app.security
+        pluginClass: IntegrityPlugin
+      ios:
+        pluginClass: IntegrityPlugin
