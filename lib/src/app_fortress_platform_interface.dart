@@ -76,4 +76,14 @@ abstract class AppFortressPlatform extends PlatformInterface {
   Future<SecurityStatus> runSecurityCheck() {
     throw UnimplementedError('runSecurityCheck() has not been implemented.');
   }
+
+  /// Check if HTTP proxy is enabled
+  Future<bool> isProxyEnabled() {
+    throw UnimplementedError('isProxyEnabled() has not been implemented.');
+  }
+
+  /// Check if VPN is active
+  Future<bool> isVpnActive() {
+    throw UnimplementedError('isVpnActive() has not been implemented.');
+  }
 }

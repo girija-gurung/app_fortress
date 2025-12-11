@@ -41,6 +41,7 @@ export 'src/app_fortress_method_channel.dart';
 
 // Models
 export 'src/models/security_status.dart';
+export 'src/models/security_threat.dart';
 export 'src/models/device_security_info.dart';
 export 'src/models/attestation_result.dart';
 export 'src/models/security_config.dart';

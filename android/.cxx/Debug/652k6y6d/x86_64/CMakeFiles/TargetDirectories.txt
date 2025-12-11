@@ -1,0 +1,3 @@
+/Users/girijagurung/development/applications/library/app_fortress/android/.cxx/Debug/652k6y6d/x86_64/CMakeFiles/app_fortress_native.dir
+/Users/girijagurung/development/applications/library/app_fortress/android/.cxx/Debug/652k6y6d/x86_64/CMakeFiles/edit_cache.dir
+/Users/girijagurung/development/applications/library/app_fortress/android/.cxx/Debug/652k6y6d/x86_64/CMakeFiles/rebuild_cache.dir

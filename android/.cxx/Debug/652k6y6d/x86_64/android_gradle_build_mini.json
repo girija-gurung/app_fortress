@@ -1,0 +1,27 @@
+{
+  "buildFiles": [
+    "/Users/girijagurung/development/applications/library/app_fortress/android/src/main/cpp/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/Users/girijagurung/Library/Android/sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/Users/girijagurung/development/applications/library/app_fortress/android/.cxx/Debug/652k6y6d/x86_64",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/Users/girijagurung/Library/Android/sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/Users/girijagurung/development/applications/library/app_fortress/android/.cxx/Debug/652k6y6d/x86_64",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "app_fortress_native::@6890427a1f51a3e7e1df": {
+      "artifactName": "app_fortress_native",
+      "abi": "x86_64",
+      "output": "/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/Debug/652k6y6d/obj/x86_64/libapp_fortress_native.so",
+      "runtimeFiles": []
+    }
+  }
+}

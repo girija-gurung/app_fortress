@@ -98,6 +98,16 @@ class MethodChannelAppFortress extends AppFortressPlatform {
   }
 
   @override
+  Future<bool> isProxyEnabled() async {
+    return await methodChannel.invokeMethod<bool>('isProxyEnabled') ?? false;
+  }
+
+  @override
+  Future<bool> isVpnActive() async {
+    return await methodChannel.invokeMethod<bool>('isVpnActive') ?? false;
+  }
+
+  @override
   Future<SecurityStatus> runSecurityCheck() async {
     final result = await methodChannel.invokeMethod<Map<dynamic, dynamic>>(
       'runFullSecurityCheck',

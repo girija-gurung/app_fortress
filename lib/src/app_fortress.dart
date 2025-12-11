@@ -5,6 +5,7 @@ import 'models/attestation_result.dart';
 import 'models/device_security_info.dart';
 import 'models/security_config.dart';
 import 'models/security_status.dart';
+import 'models/security_threat.dart';
 
 /// Main entry point for App Fortress security features
 ///
@@ -27,6 +28,12 @@ class AppFortress {
 
   static AppFortressPlatform get _platform => AppFortressPlatform.instance;
 
+  /// Current security configuration
+  static SecurityConfig _config = const SecurityConfig();
+
+  /// Get current config (for testing/debugging)
+  static SecurityConfig get currentConfig => _config;
+
   /// Configure the plugin with your settings
   ///
   /// [cloudProjectNumber] - Google Cloud project number for Play Integrity (Android)
@@ -35,6 +42,9 @@ class AppFortress {
     int? cloudProjectNumber,
     SecurityConfig? config,
   }) {
+    // Store config for use in security checks
+    _config = config ?? const SecurityConfig();
+
     return _platform.configure(
       cloudProjectNumber: cloudProjectNumber,
       config: config,
@@ -90,52 +100,93 @@ class AppFortress {
     return _platform.verifySignature(expectedSignatures: expectedSignatures);
   }
 
-  /// Run comprehensive security check
+  /// Check if HTTP proxy is enabled on the device
   ///
-  /// Returns [SecurityStatus] with overall security level and detected threats
-  static Future<SecurityStatus> runSecurityCheck() {
-    return _platform.runSecurityCheck();
+  /// Returns true if a proxy is configured (potential MITM attack)
+  static Future<bool> isProxyEnabled() {
+    return _platform.isProxyEnabled();
+  }
+
+  /// Check if VPN connection is active
+  ///
+  /// Returns true if VPN is active
+  static Future<bool> isVpnActive() {
+    return _platform.isVpnActive();
   }
 
   /// Quick security check (faster, less comprehensive)
   ///
-  /// Checks root, emulator, debugger, and hooking only
+  /// Checks root, emulator, debugger, hooking, proxy, and VPN
+  /// Uses the configured [SecurityConfig] to determine blocking behavior
   static Future<SecurityStatus> quickSecurityCheck() async {
     final results = await Future.wait([
       isRooted(),
       isEmulator(),
       isDebuggerAttached(),
       isHookingDetected(),
+      isProxyEnabled(),
+      isVpnActive(),
     ]);
 
-    final threats = <SecurityThreatData>[];
+    final threats = <SecurityThreat>[];
 
+    // Root detection - blocked unless allowRootedDevices is true
     if (results[0]) {
-      threats.add(const SecurityThreatData(
-        code: 'ROOT_DETECTED',
+      threats.add(SecurityThreat(
+        code: ThreatCodes.rootDetected,
         severity: ThreatSeverity.high,
-        isBlocking: true,
+        message: 'Device root access detected',
+        isBlocking: !_config.allowRootedDevices,
       ));
     }
+
+    // Emulator detection - blocked unless allowEmulators is true
     if (results[1]) {
-      threats.add(const SecurityThreatData(
-        code: 'EMULATOR_DETECTED',
+      threats.add(SecurityThreat(
+        code: ThreatCodes.emulatorDetected,
         severity: ThreatSeverity.medium,
-        isBlocking: false,
+        message: 'Running on emulator/simulator',
+        isBlocking: !_config.allowEmulators,
       ));
     }
+
+    // Debugger detection - blocked if blockOnDebugger is true
     if (results[2]) {
-      threats.add(const SecurityThreatData(
-        code: 'DEBUGGER_DETECTED',
+      threats.add(SecurityThreat(
+        code: ThreatCodes.debuggerDetected,
         severity: ThreatSeverity.critical,
-        isBlocking: true,
+        message: 'Debugger attached to process',
+        isBlocking: _config.blockOnDebugger,
       ));
     }
+
+    // Hooking detection - blocked if blockOnHooking is true
     if (results[3]) {
-      threats.add(const SecurityThreatData(
-        code: 'HOOKING_DETECTED',
+      threats.add(SecurityThreat(
+        code: ThreatCodes.hookingDetected,
         severity: ThreatSeverity.critical,
-        isBlocking: true,
+        message: 'Hooking framework detected',
+        isBlocking: _config.blockOnHooking,
+      ));
+    }
+
+    // Proxy detection - blocked if blockOnProxy is true
+    if (results[4]) {
+      threats.add(SecurityThreat(
+        code: ThreatCodes.proxyDetected,
+        severity: ThreatSeverity.high,
+        message: 'HTTP proxy is configured (potential MITM)',
+        isBlocking: _config.blockOnProxy,
+      ));
+    }
+
+    // VPN detection - blocked if blockOnVpn is true
+    if (results[5]) {
+      threats.add(SecurityThreat(
+        code: ThreatCodes.vpnDetected,
+        severity: ThreatSeverity.medium,
+        message: 'VPN connection is active',
+        isBlocking: _config.blockOnVpn,
       ));
     }
 
@@ -145,25 +196,62 @@ class AppFortress {
       timestamp: DateTime.now(),
     );
   }
-}
 
-/// Threat severity levels
-enum ThreatSeverity {
-  low,
-  medium,
-  high,
-  critical,
-}
+  /// Run comprehensive security check with config-aware blocking
+  ///
+  /// Returns [SecurityStatus] with threats filtered by config settings
+  static Future<SecurityStatus> runSecurityCheck() async {
+    final status = await _platform.runSecurityCheck();
 
-/// Basic threat data for quick checks
-class SecurityThreatData {
-  final String code;
-  final ThreatSeverity severity;
-  final bool isBlocking;
+    // Apply config to modify blocking behavior
+    final adjustedThreats = status.threats.map((threat) {
+      bool isBlocking = threat.isBlocking;
 
-  const SecurityThreatData({
-    required this.code,
-    required this.severity,
-    required this.isBlocking,
-  });
+      // Adjust blocking based on config
+      switch (threat.code) {
+        case ThreatCodes.rootDetected:
+        case 'ROOT':
+          isBlocking = !_config.allowRootedDevices;
+          break;
+        case ThreatCodes.emulatorDetected:
+        case 'EMULATOR':
+          isBlocking = !_config.allowEmulators;
+          break;
+        case ThreatCodes.debuggerDetected:
+        case 'DEBUGGER':
+          isBlocking = _config.blockOnDebugger;
+          break;
+        case ThreatCodes.hookingDetected:
+        case 'HOOKING':
+          isBlocking = _config.blockOnHooking;
+          break;
+        case ThreatCodes.proxyDetected:
+        case 'PROXY':
+          isBlocking = _config.blockOnProxy;
+          break;
+        case ThreatCodes.vpnDetected:
+        case 'VPN':
+          isBlocking = _config.blockOnVpn;
+          break;
+        case ThreatCodes.debugBuild:
+        case 'DEBUGGABLE':
+        case 'DEBUGGABLE_BUILD':
+          isBlocking = !_config.allowDebugMode;
+          break;
+      }
+
+      return SecurityThreat(
+        code: threat.code,
+        severity: threat.severity,
+        message: threat.message,
+        isBlocking: isBlocking,
+      );
+    }).toList();
+
+    return SecurityStatus(
+      isSecure: !adjustedThreats.any((t) => t.isBlocking),
+      threats: adjustedThreats,
+      timestamp: status.timestamp,
+    );
+  }
 }

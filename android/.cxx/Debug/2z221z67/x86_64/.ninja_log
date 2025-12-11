@@ -1,0 +1,10 @@
+# ninja log v5
+0	36	1765437569266714101	CMakeFiles/app_fortress_native.dir/app_fortress_native.c.o	cc26c18d2a853d20
+36	72	1765437569302163369	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/Debug/2z221z67/obj/x86_64/libapp_fortress_native.so	412011fe921411bc
+1	39	1765439113733678178	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/Debug/2z221z67/obj/x86_64/libapp_fortress_native.so	412011fe921411bc
+0	44	1765444232105920825	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/Debug/2z221z67/obj/x86_64/libapp_fortress_native.so	412011fe921411bc
+1	40	1765448091009531487	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/Debug/2z221z67/obj/x86_64/libapp_fortress_native.so	412011fe921411bc
+0	5	0	clean	452a10b26b5327b6
+0	5	0	clean	452a10b26b5327b6
+0	39	1765448707537827750	CMakeFiles/app_fortress_native.dir/app_fortress_native.c.o	cc26c18d2a853d20
+39	84	1765448707581741759	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/Debug/2z221z67/obj/x86_64/libapp_fortress_native.so	412011fe921411bc

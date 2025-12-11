@@ -77,4 +77,7 @@ abstract class ThreatCodes {
   static const String signatureMismatch = 'SIGNATURE_MISMATCH';
   static const String attestationFailed = 'ATTESTATION_FAILED';
   static const String debugBuild = 'DEBUG_BUILD';
+  static const String proxyDetected = 'PROXY_DETECTED';
+  static const String vpnDetected = 'VPN_DETECTED';
+  static const String untrustedInstallSource = 'UNTRUSTED_INSTALL_SOURCE';
 }

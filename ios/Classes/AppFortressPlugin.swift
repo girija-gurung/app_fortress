@@ -5,6 +5,8 @@ import CryptoKit
 import Security
 import MachO
 import CommonCrypto
+import SystemConfiguration
+import Network
 
 /// App Fortress iOS Plugin
 /// 
@@ -66,7 +68,13 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             
         case "getPlatformVersion":
             result("iOS \(UIDevice.current.systemVersion)")
-            
+
+        case "isProxyEnabled":
+            result(isProxyEnabled())
+
+        case "isVpnActive":
+            result(isVpnActive())
+
         default:
             result(FlutterMethodNotImplemented)
         }
@@ -226,7 +234,13 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
         if isHookingDetected() {
             threats.append(["code": "HOOKING_DETECTED", "severity": "critical", "message": "Hooking framework detected"])
         }
-        
+        if isProxyEnabled() {
+            threats.append(["code": "PROXY_DETECTED", "severity": "high", "message": "HTTP proxy is configured"])
+        }
+        if isVpnActive() {
+            threats.append(["code": "VPN_DETECTED", "severity": "medium", "message": "VPN connection is active"])
+        }
+
         let deviceInfo: [String: Any?] = [
             "platform": "ios",
             "model": getDeviceModel(),
@@ -241,6 +255,8 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             "isHookingDetected": isHookingDetected(),
             "isDebuggable": isDebugBuild(),
             "installSource": getInstallSource(),
+            "isProxyEnabled": isProxyEnabled(),
+            "isVpnActive": isVpnActive(),
             "threats": threats,
             "timestamp": Int(Date().timeIntervalSince1970 * 1000)
         ]
@@ -468,13 +484,143 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
         if isHookingDetected() {
             threats.append(["code": "HOOKING", "severity": "critical", "blocking": true])
         }
-        
+        if isProxyEnabled() {
+            threats.append(["code": "PROXY", "severity": "high", "blocking": true])
+        }
+        if isVpnActive() {
+            threats.append(["code": "VPN", "severity": "medium", "blocking": false])
+        }
+
         let isSecure = !threats.contains { $0["blocking"] as? Bool == true }
-        
+
         result([
             "isSecure": isSecure,
             "threats": threats,
             "timestamp": Int(Date().timeIntervalSince1970 * 1000)
         ])
+    }
+
+    // MARK: - Proxy Detection
+
+    /// Check if HTTP proxy is configured
+    func isProxyEnabled() -> Bool {
+        return checkCFNetworkProxy() || checkSystemProxy() || checkProxyAppsInstalled()
+    }
+
+    /// Check if known proxy/MITM apps are installed via URL schemes
+    private func checkProxyAppsInstalled() -> Bool {
+        let proxySchemes = [
+            "charles://",           // Charles Proxy
+            "proxyman://",          // Proxyman
+            "httpcatcher://",       // HTTP Catcher
+            "surge://",             // Surge (proxy client)
+            "quantumult://",        // Quantumult
+            "shadowrocket://",      // Shadowrocket
+            "potatso://",           // Potatso
+            "loon://",              // Loon
+            "stash://",             // Stash
+            "thor://",              // Thor HTTP Sniffer
+        ]
+
+        for scheme in proxySchemes {
+            if let url = URL(string: scheme), UIApplication.shared.canOpenURL(url) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func checkCFNetworkProxy() -> Bool {
+        guard let proxySettings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] else {
+            return false
+        }
+
+        // Check HTTP Proxy
+        if let httpProxy = proxySettings[kCFNetworkProxiesHTTPProxy as String] as? String,
+           !httpProxy.isEmpty {
+            return true
+        }
+
+        // Check HTTPS Proxy
+        if let httpsProxy = proxySettings[kCFNetworkProxiesHTTPSProxy as String] as? String,
+           !httpsProxy.isEmpty {
+            return true
+        }
+
+        // Check SOCKS Proxy
+        if let socksProxy = proxySettings[kCFNetworkProxiesSOCKSProxy as String] as? String,
+           !socksProxy.isEmpty {
+            return true
+        }
+
+        // Check if proxy is enabled
+        if let httpEnabled = proxySettings[kCFNetworkProxiesHTTPEnable as String] as? Int,
+           httpEnabled == 1 {
+            return true
+        }
+
+        return false
+    }
+
+    private func checkSystemProxy() -> Bool {
+        // Check environment variables for proxy settings
+        let proxyEnvVars = ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]
+        for envVar in proxyEnvVars {
+            if let value = getenv(envVar), String(cString: value).count > 0 {
+                return true
+            }
+        }
+        return false
+    }
+
+    // MARK: - VPN Detection
+
+    /// Check if VPN is active
+    func isVpnActive() -> Bool {
+        return checkVpnInterface() || checkVpnProtocols()
+    }
+
+    private func checkVpnInterface() -> Bool {
+        var addrs: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&addrs) == 0 else { return false }
+        defer { freeifaddrs(addrs) }
+
+        var cursor = addrs
+        while cursor != nil {
+            defer { cursor = cursor?.pointee.ifa_next }
+            guard let interface = cursor else { continue }
+
+            let name = String(cString: interface.pointee.ifa_name)
+            let flags = Int32(interface.pointee.ifa_flags)
+
+            // Check for common VPN interface names
+            let vpnInterfaces = ["utun", "ppp", "ipsec", "tap", "tun"]
+            for vpnInterface in vpnInterfaces {
+                if name.hasPrefix(vpnInterface) && (flags & IFF_UP) != 0 && (flags & IFF_RUNNING) != 0 {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func checkVpnProtocols() -> Bool {
+        guard let cfDict = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] else {
+            return false
+        }
+
+        // Check for VPN-specific proxy configurations
+        if let scoped = cfDict["__SCOPED__"] as? [String: Any] {
+            for (key, _) in scoped {
+                let vpnPrefixes = ["utun", "ppp", "ipsec", "tap", "tun"]
+                for prefix in vpnPrefixes {
+                    if key.hasPrefix(prefix) {
+                        return true
+                    }
+                }
+            }
+        }
+
+        return false
     }
 }

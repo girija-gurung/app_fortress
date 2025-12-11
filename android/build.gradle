@@ -1,5 +1,5 @@
 group 'com.app.fortress'
-version '1.0.0'
+version '2.0.0'
 
 buildscript {
     ext.kotlin_version = '1.9.0'
@@ -43,22 +43,28 @@ android {
 
     defaultConfig {
         minSdk 21
-        
+
         externalNativeBuild {
             cmake {
-                cppFlags ''
+                cppFlags '-fvisibility=hidden -ffunction-sections -fdata-sections'
+                arguments '-DANDROID_STL=c++_static'
             }
         }
-        
+
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
         }
+
+        consumerProguardFiles 'consumer-rules.pro'
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            minifyEnabled false
         }
     }
 
@@ -68,10 +74,15 @@ android {
             version "3.22.1"
         }
     }
+
+    packagingOptions {
+        pickFirst 'lib/*/libapp_fortress_native.so'
+    }
 }
 
 dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
     implementation 'com.google.android.play:integrity:1.3.0'
     implementation 'androidx.core:core-ktx:1.12.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
 }

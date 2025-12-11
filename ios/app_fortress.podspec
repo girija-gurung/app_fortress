@@ -18,6 +18,9 @@ jailbreak detection, anti-debugging, hooking detection, and more.
   s.platform         = :ios, '14.0'
   s.swift_version    = '5.0'
 
+  # Privacy manifest (required for App Store submission since Spring 2024)
+  s.resource_bundles = { 'app_fortress_privacy' => ['PrivacyInfo.xcprivacy'] }
+
   # Flutter.framework does not contain a i386 slice.
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
 end

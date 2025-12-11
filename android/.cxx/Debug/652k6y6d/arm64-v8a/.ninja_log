@@ -1,0 +1,4 @@
+# ninja log v5
+0	64	1765430533982849192	CMakeFiles/app_fortress_native.dir/app_fortress_native.c.o	6ad486eb5c3352d8
+64	104	1765430534021890658	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/Debug/652k6y6d/obj/arm64-v8a/libapp_fortress_native.so	36f43348177ccff0
+0	206	1765436816768022682	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/Debug/652k6y6d/obj/arm64-v8a/libapp_fortress_native.so	36f43348177ccff0
