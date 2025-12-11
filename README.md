@@ -1,418 +1,231 @@
 # App Fortress 🏰
 
-Production-grade app security & anti-reverse engineering module for Flutter applications.
+Production-grade multi-layer app security for Flutter applications.
+
+[![pub package](https://img.shields.io/pub/v/app_fortress.svg)](https://pub.dev/packages/app_fortress)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ## Features
 
-### Runtime Security
-- **Play Integrity API** (Android) - Hardware-backed attestation
-- **App Attest** (iOS) - Cryptographic device validation
-- **Root/Jailbreak Detection** - Multi-layered detection
-- **Emulator/Simulator Detection** - Development environment detection
-- **Hooking Detection** - Frida, Xposed, Substrate detection
-- **Signature Verification** - App tampering detection
+| Layer | Protection | Android | iOS |
+|-------|------------|---------|-----|
+| **Attestation** | Play Integrity / App Attest | ✅ | ✅ |
+| **Root/Jailbreak** | Multi-layer detection | ✅ | ✅ |
+| **Emulator** | Simulator/Emulator detection | ✅ | ✅ |
+| **Anti-Debug** | Debugger attachment detection | ✅ | ✅ |
+| **Anti-Hooking** | Frida, Xposed, Substrate | ✅ | ✅ |
+| **Signature** | App tampering verification | ✅ | ✅ |
+| **SSL Pinning** | Certificate pinning | ✅ | ✅ |
+| **Encryption** | String obfuscation | ✅ | ✅ |
+| **Native** | C/C++ security layer | ✅ | - |
 
-### Anti-Reverse Engineering
-- **SSL/Certificate Pinning** - Prevent MITM attacks and traffic inspection
-- **Anti-Debugging** - Detect debugger attachment (JDWP, ptrace, LLDB)
-- **String Encryption** - Protect sensitive strings from static analysis
-- **Code Obfuscation** - ProGuard/R8 rules for Android
-- **Native Security Layer** - Critical checks in C (harder to decompile)
+## Installation
 
-### Architecture
-- **Clean Architecture** - Domain-driven design with proper separation
-
-## Architecture
-
-```
-lib/
-├── app_security.dart           # Main export
-├── src/
-│   ├── core/                   # Config, constants, errors, logger
-│   ├── domain/                 # Entities, repositories, use cases
-│   ├── data/                   # Datasources, repository implementations
-│   └── presentation/           # Service, widgets
-android/
-└── IntegrityPlugin.kt          # Native Android implementation
-ios/
-└── IntegrityPlugin.swift       # Native iOS implementation
+```yaml
+dependencies:
+  app_fortress: ^1.0.0
 ```
 
 ## Quick Start
 
-### 1. Configuration
-
 ```dart
-// Development
-final config = SecurityConfig.development(
-  apiBaseUrl: 'http://10.0.2.2:8000',
-);
+import 'package:app_fortress/app_fortress.dart';
 
-// Production
-final config = SecurityConfig.production(
-  apiBaseUrl: 'https://api.yourapp.com',
-  expectedSignatures: ['YOUR_SHA256_FINGERPRINT'],
-);
-```
-
-### 2. App Startup with SecurityGate
-
-```dart
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  // Configure (Android: set your GCP project number)
+  await AppFortress.configure(
+    cloudProjectNumber: 123456789,
+  );
+  
+  // Option 1: Use SecurityGate widget
   runApp(
     SecurityGate(
-      config: config,
-      child: const MyApp(),
+      child: MyApp(),
+      onSecurityCheckFailed: (status) {
+        print('Threats: ${status.threats}');
+      },
     ),
   );
+  
+  // Option 2: Manual check
+  final status = await AppFortress.runSecurityCheck();
+  if (status.isSecure) {
+    runApp(MyApp());
+  } else {
+    runApp(BlockedApp(threats: status.threats));
+  }
 }
 ```
 
-### 3. Manual Verification
+## Usage
+
+### Security Check
 
 ```dart
-final security = SecurityService(config: config);
+// Full security check
+final status = await AppFortress.runSecurityCheck();
+print('Is Secure: ${status.isSecure}');
+print('Threats: ${status.threats}');
 
-// Full verification with server attestation
-final status = await security.verify();
+// Quick check (faster)
+final quickStatus = await AppFortress.quickSecurityCheck();
 
-// Quick local check only
-final quickStatus = await security.quickCheck();
-
-// Check status
-if (status.shouldBlockApp) {
-  // Handle blocked state
-}
-
-// Get session token for API calls
-final token = security.sessionToken;
+// Individual checks
+final isRooted = await AppFortress.isRooted();
+final isEmulator = await AppFortress.isEmulator();
+final isDebugger = await AppFortress.isDebuggerAttached();
+final isHooked = await AppFortress.isHookingDetected();
 ```
 
-### 4. Sensitive Operations
+### Attestation
 
 ```dart
-try {
-  await security.requireSecureEnvironment();
-  // Proceed with sensitive operation
-} on SecurityCheckFailedException catch (e) {
-  // Handle security failure
-  print('Threats: ${e.threats}');
-}
+// Get nonce from your server first
+final nonce = await yourServer.getNonce();
+
+// Request attestation
+final result = await AppFortress.requestAttestation(nonce: nonce);
+
+// Send token to your server for verification
+await yourServer.verifyAttestation(result.token);
+```
+
+### Device Info
+
+```dart
+final info = await AppFortress.getDeviceSecurityInfo();
+
+print('Platform: ${info.platform}');
+print('Model: ${info.model}');
+print('Is Rooted: ${info.isRooted}');
+print('Signature: ${info.signatureSha256}');
+```
+
+### Signature Verification
+
+```dart
+// Get your app's SHA-256 signature:
+// keytool -list -v -keystore your.keystore | grep SHA256
+// Remove colons from the output
+
+final isValid = await AppFortress.verifySignature(
+  expectedSignatures: ['YOUR_SHA256_WITHOUT_COLONS'],
+);
+```
+
+### SSL Pinning
+
+```dart
+// Generate pins:
+// openssl s_client -connect api.example.com:443 | \
+//   openssl x509 -pubkey -noout | \
+//   openssl pkey -pubin -outform der | \
+//   openssl dgst -sha256 -binary | \
+//   openssl enc -base64
+
+final client = PinnedHttpClient(
+  config: CertificatePinConfig.production(
+    pins: {
+      'api.example.com': ['sha256/AAAA...', 'sha256/BBBB...'],
+    },
+  ),
+);
+
+final response = await client.client.get(Uri.parse('https://api.example.com/data'));
+```
+
+### String Encryption
+
+```dart
+// At build time: generate encrypted string
+final encrypted = EncryptedString.encrypt('my-api-key', 'secret');
+print(encrypted); // Use this value in your code
+
+// At runtime: decrypt
+final apiKey = EncryptedString.decode(encrypted, 'secret');
+
+// Or use ObfuscatedString for lazy decryption
+final apiKey = ObfuscatedString(
+  'encrypted_value_here',
+  () => getDecryptionKey(),
+);
+print(apiKey.value); // Decrypts on first access
 ```
 
 ## Setup
 
 ### Android
 
-1. Add Play Integrity dependency:
+1. **Add Play Integrity dependency** (already included in plugin)
 
-```gradle
-// android/app/build.gradle
-dependencies {
-    implementation 'com.google.android.play:integrity:1.3.0'
-}
-```
+2. **Configure Google Cloud Project:**
+   - Go to [Google Cloud Console](https://console.cloud.google.com)
+   - Enable Play Integrity API
+   - Link your app in Play Console
 
-2. Copy `IntegrityPlugin.kt` to your Android module
-3. Register in `MainActivity.kt`:
+3. **Get your Cloud Project Number:**
+   - Find it in Google Cloud Console (NOT the Project ID)
+   - Pass it to `AppFortress.configure()`
 
-```kotlin
-override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-    super.configureFlutterEngine(flutterEngine)
-    flutterEngine.plugins.add(IntegrityPlugin())
-}
-```
-
-4. Update `CLOUD_PROJECT_NUMBER` in `IntegrityPlugin.kt`
+4. **Get your signing certificate SHA-256:**
+   ```bash
+   keytool -list -v -keystore your-release.keystore | grep SHA256
+   ```
 
 ### iOS
 
-1. Enable App Attest in Apple Developer Portal
-2. Add capability in Xcode
-3. Copy `IntegrityPlugin.swift` to your iOS module
-4. Register in `AppDelegate.swift`:
+1. **Enable App Attest:**
+   - In Apple Developer Portal, enable App Attest capability
+   - In Xcode: Signing & Capabilities → Add "App Attest"
 
-```swift
-IntegrityPlugin.register(with: registrar(forPlugin: "IntegrityPlugin")!)
+2. **Minimum iOS version:** 14.0
+
+## ProGuard (Android)
+
+Add to `android/app/proguard-rules.pro`:
+
+```proguard
+# App Fortress
+-keep class com.app.fortress.** { *; }
+-keep class com.google.android.play.core.integrity.** { *; }
 ```
 
-### Backend
+## Example
 
-See separate backend documentation for FastAPI server setup.
+See the [example](example/) folder for a complete demo app.
 
-## Security Checks
+## Security Layers Explained
 
-| Check | Android | iOS | Severity |
-|-------|---------|-----|----------|
-| Root/Jailbreak | ✅ | ✅ | High |
-| Emulator/Simulator | ✅ | ✅ | Medium |
-| Hooking (Frida/Xposed) | ✅ | ✅ | Critical |
-| Signature Verification | ✅ | ✅ | Critical |
-| Platform Attestation | ✅ | ✅ | Critical |
-| Debug Mode | ✅ | ✅ | Low |
-| Unofficial Install | ✅ | ✅ | Medium |
+| Check | What it detects | Severity |
+|-------|-----------------|----------|
+| Root/Jailbreak | su binary, Magisk, Cydia, etc. | High |
+| Emulator | QEMU, Genymotion, Simulator | Medium |
+| Debugger | JDWP, ptrace, LLDB | Critical |
+| Hooking | Frida, Xposed, Substrate | Critical |
+| Signature | App tampering/repackaging | Critical |
+| Attestation | Device/app integrity | Critical |
 
-## Security Levels
+## Threat Severity
 
-| Level | Description | Action |
-|-------|-------------|--------|
-| `trusted` | All checks passed | Full access |
-| `cautious` | Minor warnings | Log activity |
-| `suspicious` | Significant risks | Show warning |
-| `compromised` | Critical threats | Block app |
-| `unknown` | Unable to verify | Handle gracefully |
-
-## Configuration Options
-
-```dart
-SecurityConfig(
-  apiBaseUrl: 'https://api.example.com',
-  expectedSignatures: ['ABC123...'],
-  allowDebugMode: false,           // Block debug builds
-  allowEmulator: false,            // Block emulators
-  strictRootCheck: true,           // Block rooted devices
-  sessionTimeout: Duration(hours: 1),
-  attestationCacheDuration: Duration(minutes: 5),
-  maxRetryAttempts: 3,
-  retryDelay: Duration(seconds: 2),
-  requestTimeout: Duration(seconds: 30),
-  enableLogging: false,            // Production: disable
-);
-```
-
-## Error Handling
-
-```dart
-final result = await security.verify();
-
-// Using Result type
-result.fold(
-  onSuccess: (status) {
-    // Handle success
-  },
-  onFailure: (exception) {
-    // Handle specific exception types
-    switch (exception) {
-      case AttestationException():
-        // Attestation failed
-      case NetworkSecurityException():
-        // Network error
-      case SecurityTimeoutException():
-        // Request timed out
-    }
-  },
-);
-```
-
-## Best Practices
-
-1. **Always verify before sensitive operations**
-2. **Use production config in release builds**
-3. **Keep expected signatures updated**
-4. **Monitor for unusual patterns**
-5. **Implement graceful degradation**
-6. **Test on real devices**
+| Level | Action |
+|-------|--------|
+| **Critical** | Block app |
+| **High** | Block or warn |
+| **Medium** | Warn user |
+| **Low** | Log only |
 
 ## License
 
-Proprietary - Internal use only
+MIT License - see [LICENSE](LICENSE)
 
----
+## Contributing
 
-## Anti-Reverse Engineering Usage
+Contributions welcome! Please read our contributing guidelines.
 
-### 1. SSL Certificate Pinning
+## Support
 
-```dart
-final protection = ProtectionManager(
-  config: ProtectionConfig.production(
-    sslPins: {
-      'api.yourapp.com': [
-        'sha256/AAAA...', // Primary pin
-        'sha256/BBBB...', // Backup pin
-      ],
-    },
-  ),
-);
-
-await protection.initialize();
-
-// Use pinned client for all API calls
-final response = await protection.secureGet(
-  Uri.parse('https://api.yourapp.com/data'),
-  attestationToken: security.sessionToken,
-);
-```
-
-Generate pins:
-```bash
-# From live server
-openssl s_client -connect api.yourapp.com:443 | \
-  openssl x509 -pubkey -noout | \
-  openssl pkey -pubin -outform der | \
-  openssl dgst -sha256 -binary | \
-  openssl enc -base64
-```
-
-### 2. Anti-Debugging Protection
-
-```dart
-// Initialize with debug monitoring
-final protection = ProtectionManager(
-  config: ProtectionConfig.production(
-    sslPins: {...},
-    enableAntiDebug: true,
-    enableContinuousMonitoring: true,
-    exitOnDebugger: true, // Crash app if debugger detected
-    onDebuggerDetected: () {
-      // Log security incident
-      analytics.logSecurityEvent('debugger_detected');
-    },
-  ),
-);
-
-// Manual check
-final debugResult = await protection.checkDebugger();
-if (debugResult.isDebugged) {
-  print('Debugger detected via: ${debugResult.detectedMethods}');
-}
-```
-
-### 3. String Encryption
-
-**Step 1: Generate encrypted strings at build time**
-```dart
-void main() {
-  const key = 'your-build-time-key';
-  
-  // Run this script to generate encrypted values
-  print(StringEncryptor.generate('your-api-key', key));
-  print(StringEncryptor.generate('your-secret', key));
-}
-```
-
-**Step 2: Use in production code**
-```dart
-// Instead of hardcoded strings:
-// const apiKey = 'sk-1234567890'; // ❌ Visible in binary
-
-// Use encrypted strings:
-final apiKey = ObfuscatedString(
-  'base64_encrypted_value_from_step1',
-  () => _getDecryptionKey(),
-);
-
-// Access when needed
-final decrypted = apiKey.value;
-
-// Clear from memory when done
-apiKey.clear();
-```
-
-### 4. ProGuard/R8 Obfuscation (Android)
-
-Add to `android/app/build.gradle`:
-```gradle
-android {
-    buildTypes {
-        release {
-            minifyEnabled true
-            shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
-                         'proguard-rules.pro'
-        }
-    }
-}
-```
-
-Copy `proguard-rules.pro` from the module to your project.
-
-### 5. Native Security Layer (Android NDK)
-
-**Step 1: Add to build.gradle**
-```gradle
-android {
-    externalNativeBuild {
-        cmake {
-            path "src/main/cpp/CMakeLists.txt"
-        }
-    }
-}
-```
-
-**Step 2: Copy native files**
-Copy `android/native/` to `android/app/src/main/cpp/`
-
-**Step 3: Use native checks**
-```kotlin
-// In Kotlin
-val result = NativeSecurity.runSecurityCheck()
-if (result["debugger"] == true || result["root"] == true) {
-    // Handle threat
-}
-```
-
----
-
-## Complete Integration Example
-
-```dart
-void main() async {
-  // 1. Initialize protection
-  final protection = ProtectionManager(
-    config: ProtectionConfig.production(
-      sslPins: {'api.yourapp.com': ['sha256/...']},
-      exitOnDebugger: true,
-    ),
-  );
-  await protection.initialize();
-  
-  // 2. Initialize security service
-  final security = SecurityService(
-    config: SecurityConfig.production(
-      apiBaseUrl: 'https://api.yourapp.com',
-      expectedSignatures: ['YOUR_SHA256'],
-    ),
-  );
-  
-  runApp(
-    SecurityGate(
-      config: security.config,
-      child: MyApp(
-        protection: protection,
-        security: security,
-      ),
-    ),
-  );
-}
-
-// In your API client
-class ApiClient {
-  final ProtectionManager protection;
-  final SecurityService security;
-  
-  Future<Response> secureRequest(String path) async {
-    // Re-verify security for sensitive operations
-    await security.requireSecureEnvironment();
-    
-    // Use pinned client with attestation
-    return protection.securePost(
-      Uri.parse('https://api.yourapp.com$path'),
-      attestationToken: security.sessionToken,
-    );
-  }
-}
-```
-
----
-
-## Security Layers Summary
-
-| Layer | Protection | Implementation |
-|-------|------------|----------------|
-| **Transport** | MITM, Traffic Inspection | SSL Pinning |
-| **Runtime** | Debugging, Hooking | Anti-Debug + Frida Detection |
-| **Binary** | Static Analysis | ProGuard + Native Code |
-| **Data** | String Extraction | Encrypted Strings |
-| **Integrity** | Tampering | Attestation + Signature Check |
-| **Environment** | Root, Emulator | Multi-layer Detection |
+- 🐛 [Report bugs](https://github.com/girija870/app_fortress/issues)
+- 💡 [Request features](https://github.com/girija870/app_fortress/issues)
+- 📖 [Documentation](https://github.com/girija870/app_fortress#readme)

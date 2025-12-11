@@ -1,6 +1,9 @@
 name: app_fortress
-description: Production-grade app security & anti-reverse engineering module with Play Integrity API, App Attest, SSL Pinning, Anti-Debug, and Native C protection
+description: Production-grade multi-layer app security - SSL Pinning, Anti-Debug, Code Obfuscation, Play Integrity (Android), App Attest (iOS), Root/Jailbreak detection, and Native C protection layer.
 version: 1.0.0
+homepage: https://github.com/girija870/app_fortress
+repository: https://github.com/girija870/app_fortress
+issue_tracker: https://github.com/girija870/app_fortress/issues
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -9,6 +12,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  plugin_platform_interface: ^2.1.0
   http: ^1.2.0
 
 dev_dependencies:
@@ -20,7 +24,17 @@ flutter:
   plugin:
     platforms:
       android:
-        package: com.app.security
-        pluginClass: IntegrityPlugin
+        package: com.app.fortress
+        pluginClass: AppFortressPlugin
       ios:
-        pluginClass: IntegrityPlugin
+        pluginClass: AppFortressPlugin
+
+topics:
+  - security
+  - ssl-pinning
+  - root-detection
+  - jailbreak-detection
+  - play-integrity
+  - app-attest
+  - anti-debugging
+  - anti-tampering
