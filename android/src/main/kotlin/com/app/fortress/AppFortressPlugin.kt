@@ -10,6 +10,7 @@ import android.net.ProxyInfo
 import android.os.Build
 import android.os.Debug
 import android.provider.Settings
+import android.util.Log
 import com.google.android.play.core.integrity.IntegrityManagerFactory
 import com.google.android.play.core.integrity.IntegrityTokenRequest
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -54,6 +55,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
     private var nativeLibLoaded = false
 
     companion object {
+        private const val TAG = "AppFortress"
         private const val CHANNEL_NAME = "com.app.fortress/security"
         var cloudProjectNumber: Long = 0L
 
@@ -751,15 +753,52 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
      * 4. System properties check
      * 5. Java system properties check
      */
+    /**
+     * Check if HTTP proxy is ACTIVELY configured on the device.
+     *
+     * This only checks for active system-level proxy settings.
+     * Having a proxy app installed but not actively used will NOT trigger this.
+     *
+     * Use isProxyOrMitmToolsInstalled() to check for installed proxy/MITM apps.
+     */
     fun isProxyEnabled(): Boolean {
-        return checkProxySelectorApi() ||
-               checkAndroidProxyApi() ||
-               checkLinkPropertiesProxy() ||
-               checkSettingsProxy() ||
-               checkJavaSystemProxy() ||
-               checkSystemPropertiesProxy() ||
-               checkProxyAppsInstalled() ||
-               checkMitmToolsInstalled()
+        // Only check for ACTIVE system proxy, not just installed apps
+        if (checkProxySelectorApi()) {
+            Log.d(TAG, "PROXY: Active proxy detected via ProxySelector API")
+            return true
+        }
+        if (checkAndroidProxyApi()) {
+            Log.d(TAG, "PROXY: Active proxy detected via Android Proxy API")
+            return true
+        }
+        if (checkLinkPropertiesProxy()) {
+            Log.d(TAG, "PROXY: Active proxy detected via LinkProperties")
+            return true
+        }
+        if (checkSettingsProxy()) {
+            Log.d(TAG, "PROXY: Active proxy detected via Settings")
+            return true
+        }
+        if (checkJavaSystemProxy()) {
+            Log.d(TAG, "PROXY: Active proxy detected via Java System Properties")
+            return true
+        }
+        if (checkSystemPropertiesProxy()) {
+            Log.d(TAG, "PROXY: Active proxy detected via Android System Properties")
+            return true
+        }
+        // NOTE: App installation checks are REMOVED from isProxyEnabled()
+        // Just having an app installed doesn't mean proxy is active
+        Log.d(TAG, "PROXY: No active proxy detected")
+        return false
+    }
+
+    /**
+     * Check if proxy apps or MITM tools are INSTALLED (not necessarily active).
+     * This is a separate, optional check for additional security awareness.
+     */
+    fun isProxyOrMitmToolsInstalled(): Boolean {
+        return checkProxyAppsInstalled() || checkMitmToolsInstalled()
     }
 
     /**
@@ -804,7 +843,14 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
             "org.torproject.torbrowser",         // Tor Browser (alt)
         )
 
-        return proxyApps.any { isPackageInstalled(it) }
+        // Debug: Log which app is found
+        for (pkg in proxyApps) {
+            if (isPackageInstalled(pkg)) {
+                Log.d(TAG, "PROXY_DEBUG: Found proxy app: $pkg")
+                return true
+            }
+        }
+        return false
     }
 
     /**
