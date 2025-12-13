@@ -32,7 +32,7 @@
 ///   }
 /// }
 /// ```
-library app_fortress;
+library;
 
 // Main API
 export 'src/app_fortress.dart';

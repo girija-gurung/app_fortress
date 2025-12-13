@@ -1,1 +1,0 @@
-/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/RelWithDebInfo/2w45h5r4/obj/armeabi-v7a

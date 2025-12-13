@@ -1,8 +1,0 @@
-# ninja log v5
-0	87	1765437710314144989	CMakeFiles/app_fortress_native.dir/app_fortress_native.c.o	4713946dbbc27081
-88	124	1765437710350180216	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/RelWithDebInfo/5m2g4jb5/obj/arm64-v8a/libapp_fortress_native.so	4d89bfe0c0293af8
-0	154	1765439164723168875	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/RelWithDebInfo/5m2g4jb5/obj/arm64-v8a/libapp_fortress_native.so	4d89bfe0c0293af8
-1	151	1765444417658034590	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/RelWithDebInfo/5m2g4jb5/obj/arm64-v8a/libapp_fortress_native.so	4d89bfe0c0293af8
-0	6	0	clean	452a10b26b5327b6
-0	254	1765450828966076082	CMakeFiles/app_fortress_native.dir/app_fortress_native.c.o	4713946dbbc27081
-255	352	1765450829062585764	/Users/girijagurung/development/applications/library/app_fortress/example/build/app_fortress/intermediates/cxx/RelWithDebInfo/5m2g4jb5/obj/arm64-v8a/libapp_fortress_native.so	4d89bfe0c0293af8

@@ -1,7 +1,0 @@
-[
-{
-  "directory": "/Users/girijagurung/development/applications/library/app_fortress/android/.cxx/RelWithDebInfo/2w45h5r4/x86",
-  "command": "/Users/girijagurung/Library/Android/sdk/ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang --target=i686-none-linux-android21 --sysroot=/Users/girijagurung/Library/Android/sdk/ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/sysroot -Dapp_fortress_native_EXPORTS -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -mstackrealign -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -Wall -Werror -fvisibility=hidden -fstack-protector-strong -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -o CMakeFiles/app_fortress_native.dir/app_fortress_native.c.o -c /Users/girijagurung/development/applications/library/app_fortress/android/src/main/cpp/app_fortress_native.c",
-  "file": "/Users/girijagurung/development/applications/library/app_fortress/android/src/main/cpp/app_fortress_native.c"
-}
-]
