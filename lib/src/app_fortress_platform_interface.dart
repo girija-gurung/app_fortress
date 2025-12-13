@@ -44,7 +44,8 @@ abstract class AppFortressPlatform extends PlatformInterface {
 
   /// Get device security info
   Future<DeviceSecurityInfo> getDeviceSecurityInfo() {
-    throw UnimplementedError('getDeviceSecurityInfo() has not been implemented.');
+    throw UnimplementedError(
+        'getDeviceSecurityInfo() has not been implemented.');
   }
 
   /// Check if rooted/jailbroken

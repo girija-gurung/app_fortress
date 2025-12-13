@@ -8,7 +8,6 @@ linter:
     - prefer_final_locals
     - avoid_print
     - avoid_empty_else
-    - avoid_returning_null_for_future
     - cancel_subscriptions
     - close_sinks
     - prefer_single_quotes

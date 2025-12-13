@@ -37,8 +37,7 @@ class PinnedHttpClient {
   late final http.Client _client;
 
   PinnedHttpClient({required CertificatePinConfig config}) : _config = config {
-    _httpClient = HttpClient()
-      ..badCertificateCallback = _validateCertificate;
+    _httpClient = HttpClient()..badCertificateCallback = _validateCertificate;
     _client = IOClient(_httpClient);
   }
 
@@ -52,7 +51,8 @@ class PinnedHttpClient {
     }
 
     try {
-      final certHash = base64.encode(cert.der.sublist(0, 32.clamp(0, cert.der.length)));
+      final certHash =
+          base64.encode(cert.der.sublist(0, 32.clamp(0, cert.der.length)));
       return hostPins.any((pin) => pin == certHash) || _config.allowOnFailure;
     } catch (e) {
       return _config.allowOnFailure;
@@ -67,7 +67,7 @@ class PinnedHttpClient {
 }
 
 /// Generate certificate pins
-/// 
+///
 /// Run in terminal:
 /// ```bash
 /// openssl s_client -connect api.example.com:443 | \

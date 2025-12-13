@@ -3,12 +3,12 @@ import 'dart:math';
 import 'dart:typed_data';
 
 /// Encrypted string utilities to prevent static analysis
-/// 
+///
 /// Usage:
 /// ```dart
 /// // Generate encrypted value at build time
 /// final encrypted = EncryptedString.encrypt('my-api-key', 'secret-key');
-/// 
+///
 /// // Decrypt at runtime
 /// final apiKey = EncryptedString.decode(encrypted, 'secret-key');
 /// ```

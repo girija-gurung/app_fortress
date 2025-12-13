@@ -46,5 +46,6 @@ class AttestationResult {
   }
 
   @override
-  String toString() => 'AttestationResult(platform: $platform, hasToken: ${token.isNotEmpty})';
+  String toString() =>
+      'AttestationResult(platform: $platform, hasToken: ${token.isNotEmpty})';
 }

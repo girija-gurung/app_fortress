@@ -16,15 +16,15 @@
 ///
 /// void main() async {
 ///   WidgetsFlutterBinding.ensureInitialized();
-///   
+///
 ///   // Configure the plugin
 ///   await AppFortress.configure(
 ///     cloudProjectNumber: 123456789, // Android Play Integrity
 ///   );
-///   
+///
 ///   // Run security check
 ///   final status = await AppFortress.runSecurityCheck();
-///   
+///
 ///   if (status.isSecure) {
 ///     runApp(MyApp());
 ///   } else {

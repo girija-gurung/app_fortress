@@ -36,8 +36,8 @@ void main() async {
         ? SecurityConfig.development() // Permissive for testing
         : SecurityConfig.production(
             expectedSignatures: AppSecurityConfig.expectedSignatures,
-            blockOnProxy: true,  // Block proxy/MITM tools
-            blockOnVpn: false,   // Allow VPN (optional)
+            blockOnProxy: true, // Block proxy/MITM tools
+            blockOnVpn: false, // Allow VPN (optional)
           ),
   );
 
@@ -226,10 +226,12 @@ class _HomePageState extends State<HomePage> {
             const Divider(),
             _buildCheckItem('Root/Jailbreak', _deviceInfo?.isRooted ?? false),
             _buildCheckItem('Emulator', _deviceInfo?.isEmulator ?? false),
-            _buildCheckItem('Debugger', _deviceInfo?.isDebuggerAttached ?? false),
+            _buildCheckItem(
+                'Debugger', _deviceInfo?.isDebuggerAttached ?? false),
             _buildCheckItem('Hooking', _deviceInfo?.isHookingDetected ?? false),
             _buildCheckItem('Debug Build', _deviceInfo?.isDebuggable ?? false),
-            _buildCheckItem('Proxy Enabled', _deviceInfo?.isProxyEnabled ?? false),
+            _buildCheckItem(
+                'Proxy Enabled', _deviceInfo?.isProxyEnabled ?? false),
             _buildCheckItem('VPN Active', _deviceInfo?.isVpnActive ?? false),
           ],
         ),
@@ -386,7 +388,8 @@ class _HomePageState extends State<HomePage> {
   Future<void> _requestAttestation() async {
     setState(() => _isLoading = true);
     try {
-      final nonce = 'nonce-${DateTime.now().millisecondsSinceEpoch}-wafeesrgrrewraewagfafwaf';
+      final nonce =
+          'nonce-${DateTime.now().millisecondsSinceEpoch}-wafeesrgrrewraewagfafwaf';
       final result = await AppFortress.requestAttestation(nonce: nonce);
       if (!mounted) return;
       _showResultDialog(

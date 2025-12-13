@@ -36,7 +36,8 @@ class SecurityThreat {
       code: map['code'] as String? ?? 'UNKNOWN',
       severity: _parseSeverity(map['severity']),
       message: map['message'] as String? ?? 'Unknown threat',
-      isBlocking: map['blocking'] as bool? ?? map['isBlocking'] as bool? ?? false,
+      isBlocking:
+          map['blocking'] as bool? ?? map['isBlocking'] as bool? ?? false,
       context: map['context'] as Map<String, dynamic>?,
     );
   }
@@ -63,7 +64,8 @@ class SecurityThreat {
   }
 
   @override
-  String toString() => 'SecurityThreat($code, ${severity.name}, blocking: $isBlocking)';
+  String toString() =>
+      'SecurityThreat($code, ${severity.name}, blocking: $isBlocking)';
 }
 
 // Common threat codes

@@ -21,15 +21,18 @@ class SecurityStatus {
   bool get shouldBlock => threats.any((t) => t.isBlocking);
 
   /// Whether a warning should be shown
-  bool get shouldWarn => threats.any((t) => !t.isBlocking && t.severity.index >= ThreatSeverity.medium.index);
+  bool get shouldWarn => threats.any(
+      (t) => !t.isBlocking && t.severity.index >= ThreatSeverity.medium.index);
 
   /// Get blocking threats
-  List<SecurityThreat> get blockingThreats => threats.where((t) => t.isBlocking).toList();
+  List<SecurityThreat> get blockingThreats =>
+      threats.where((t) => t.isBlocking).toList();
 
   /// Get highest severity threat
   SecurityThreat? get highestThreat {
     if (threats.isEmpty) return null;
-    return threats.reduce((a, b) => a.severity.index > b.severity.index ? a : b);
+    return threats
+        .reduce((a, b) => a.severity.index > b.severity.index ? a : b);
   }
 
   factory SecurityStatus.fromMap(Map<String, dynamic> map) {
@@ -53,5 +56,6 @@ class SecurityStatus {
   }
 
   @override
-  String toString() => 'SecurityStatus(isSecure: $isSecure, threats: ${threats.length})';
+  String toString() =>
+      'SecurityStatus(isSecure: $isSecure, threats: ${threats.length})';
 }

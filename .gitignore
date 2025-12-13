@@ -40,6 +40,7 @@ app.*.map.json
 # Android related
 **/android/**/gradle-wrapper.jar
 **/android/.gradle
+**/android/.cxx/
 **/android/captures/
 **/android/gradlew
 **/android/gradlew.bat
@@ -65,7 +66,6 @@ app.*.map.json
 **/ios/**/profile
 **/ios/**/xcuserdata
 **/ios/.generated/
-**/ios/Flutter/.last_build_id
 **/ios/Flutter/App.framework
 **/ios/Flutter/Flutter.framework
 **/ios/Flutter/Flutter.podspec

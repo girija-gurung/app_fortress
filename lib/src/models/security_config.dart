@@ -41,15 +41,16 @@ class SecurityConfig {
   /// Development configuration - permissive for testing
   /// Pass custom [SecurityConfig] to override specific settings
   factory SecurityConfig.development([SecurityConfig? customConfig]) {
-    return customConfig ?? const SecurityConfig(
-      allowRootedDevices: true,
-      allowEmulators: true,
-      allowDebugMode: true,
-      blockOnHooking: false,
-      blockOnDebugger: false,
-      blockOnProxy: false,
-      blockOnVpn: false,
-    );
+    return customConfig ??
+        const SecurityConfig(
+          allowRootedDevices: true,
+          allowEmulators: true,
+          allowDebugMode: true,
+          blockOnHooking: false,
+          blockOnDebugger: false,
+          blockOnProxy: false,
+          blockOnVpn: false,
+        );
   }
 
   /// Production configuration - strict security enforcement
@@ -61,13 +62,13 @@ class SecurityConfig {
   }) {
     return SecurityConfig(
       expectedSignatures: expectedSignatures,
-      allowRootedDevices: false,    // Block rooted devices
-      allowEmulators: false,         // Block emulators
-      allowDebugMode: false,         // Block debug builds
-      blockOnHooking: true,          // Block Frida/Xposed
-      blockOnDebugger: true,         // Block debugger attachment
-      blockOnProxy: blockOnProxy,    // Block proxy/MITM tools
-      blockOnVpn: blockOnVpn,        // Optional: block VPN
+      allowRootedDevices: false, // Block rooted devices
+      allowEmulators: false, // Block emulators
+      allowDebugMode: false, // Block debug builds
+      blockOnHooking: true, // Block Frida/Xposed
+      blockOnDebugger: true, // Block debugger attachment
+      blockOnProxy: blockOnProxy, // Block proxy/MITM tools
+      blockOnVpn: blockOnVpn, // Optional: block VPN
     );
   }
 

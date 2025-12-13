@@ -81,7 +81,8 @@ class MethodChannelAppFortress extends AppFortressPlatform {
 
   @override
   Future<bool> isDebuggerAttached() async {
-    return await methodChannel.invokeMethod<bool>('isDebuggerAttached') ?? false;
+    return await methodChannel.invokeMethod<bool>('isDebuggerAttached') ??
+        false;
   }
 
   @override
@@ -90,11 +91,13 @@ class MethodChannelAppFortress extends AppFortressPlatform {
   }
 
   @override
-  Future<bool> verifySignature({required List<String> expectedSignatures}) async {
+  Future<bool> verifySignature(
+      {required List<String> expectedSignatures}) async {
     return await methodChannel.invokeMethod<bool>(
-      'verifySignature',
-      {'expectedSignatures': expectedSignatures},
-    ) ?? false;
+          'verifySignature',
+          {'expectedSignatures': expectedSignatures},
+        ) ??
+        false;
   }
 
   @override
@@ -117,7 +120,7 @@ class MethodChannelAppFortress extends AppFortressPlatform {
       return SecurityStatus(
         isSecure: false,
         threats: [
-          SecurityThreat(
+          const SecurityThreat(
             code: 'CHECK_FAILED',
             severity: ThreatSeverity.high,
             message: 'Security check failed',

@@ -46,7 +46,11 @@ class DeviceSecurityInfo {
 
   /// Check if any security concern is present
   bool get hasSecurityConcerns =>
-      isRooted || isEmulator || isDebuggerAttached || isHookingDetected || isProxyEnabled;
+      isRooted ||
+      isEmulator ||
+      isDebuggerAttached ||
+      isHookingDetected ||
+      isProxyEnabled;
 
   /// Check if installed from official store
   bool get isOfficialInstall =>
@@ -107,5 +111,6 @@ class DeviceSecurityInfo {
   }
 
   @override
-  String toString() => 'DeviceSecurityInfo(platform: $platform, hasIssues: $hasSecurityConcerns)';
+  String toString() =>
+      'DeviceSecurityInfo(platform: $platform, hasIssues: $hasSecurityConcerns)';
 }
