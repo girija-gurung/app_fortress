@@ -341,8 +341,8 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
         val magiskPaths = arrayOf(
             "/sbin/.magisk", "/cache/.disable_magisk",
             "/dev/.magisk.unblock", "/data/adb/magisk",
-            "/data/adb/magisk.img", "/data/adb/magisk.db",
-            "/data/adb/modules"
+            "/data/adb/magisk.img", "/data/adb/magisk.db"
+            // NOTE: /data/adb/modules removed - can exist on MIUI/FunTouch without Magisk
         )
         if (magiskPaths.any { File(it).exists() }) return true
 
@@ -395,10 +395,18 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
         return try {
             val process = Runtime.getRuntime().exec("mount")
             val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val mounts = reader.readText()
+            var isSystemRW = false
+            reader.forEachLine { line ->
+                // Check if this specific line mounts /system as rw
+                // Mount line format: "device /mountpoint type options"
+                // We need to check if /system mount point has "rw" in its options
+                if (line.contains(" /system ") && line.contains(" rw,")) {
+                    isSystemRW = true
+                }
+            }
             reader.close()
             process.waitFor()
-            mounts.contains("/system") && mounts.contains("rw")
+            isSystemRW
         } catch (_: Exception) {
             false
         }
@@ -1191,9 +1199,9 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
                 "pptp",   // PPTP specific
                 "l2tp",   // L2TP specific
                 "ipsec",  // IPSec VPN
-                "utun",   // macOS/iOS style (rare on Android)
-                "rmnet_data", // Some VPNs on Samsung
-                "ccmni"   // Some VPNs on MediaTek
+                "utun"    // macOS/iOS style (rare on Android)
+                // NOTE: rmnet_data and ccmni are standard mobile data interfaces
+                // on Qualcomm and MediaTek chipsets respectively - NOT VPN interfaces
             )
 
             NetworkInterface.getNetworkInterfaces()?.toList()?.forEach { networkInterface ->
