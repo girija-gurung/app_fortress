@@ -24,6 +24,13 @@ target_link_libraries(
     dl
 )
 
+# Enforce 16KB page size for Android 15 support
+target_link_options(
+    app_fortress_native
+    PRIVATE
+    "-Wl,-z,max-page-size=16384"
+)
+
 # Hide symbols
 set_target_properties(
     app_fortress_native

@@ -14,6 +14,7 @@ jailbreak detection, anti-debugging, hooking detection, and more.
   s.author           = { 'Girija' => 'girija870@users.noreply.github.com' }
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*'
+  s.public_header_files = 'Classes/**/*.h'
   s.dependency 'Flutter'
   s.platform         = :ios, '14.0'
   s.swift_version    = '5.0'

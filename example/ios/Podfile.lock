@@ -1,0 +1,22 @@
+PODS:
+  - app_fortress (1.0.0):
+    - Flutter
+  - Flutter (1.0.0)
+
+DEPENDENCIES:
+  - app_fortress (from `.symlinks/plugins/app_fortress/ios`)
+  - Flutter (from `Flutter`)
+
+EXTERNAL SOURCES:
+  app_fortress:
+    :path: ".symlinks/plugins/app_fortress/ios"
+  Flutter:
+    :path: Flutter
+
+SPEC CHECKSUMS:
+  app_fortress: 2641673273fec774733e91e1ecfc619cfd4a22f8
+  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
+
+PODFILE CHECKSUM: e30f02f9d1c72c47bb6344a0a748c9d268180865
+
+COCOAPODS: 1.16.2
