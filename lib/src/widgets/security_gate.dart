@@ -94,7 +94,9 @@ class _SecurityGateState extends State<SecurityGate> {
           widget.onSecurityCheckFailed?.call(status);
         }
       }
-    } catch (e) {
+    } catch (e, stack) {
+      debugPrint('Security Check Error: $e');
+      debugPrint('Stack trace: $stack');
       if (mounted) {
         setState(() {
           _error = e;

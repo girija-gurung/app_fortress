@@ -14,6 +14,11 @@ add_library(
     app_fortress_native
     SHARED
     app_fortress_native.c
+    emulator_detection.c
+    root_detection.c
+    debugger_detection.c
+    proxy_detection.c
+    vpn_detection.c
 )
 
 # Link required libraries
