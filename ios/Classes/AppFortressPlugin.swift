@@ -579,26 +579,30 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
         return false
     }
 
-    // MARK: - VPN Detection (FIXED)
+    // MARK: - VPN Detection (SECURITY HARDENED)
 
     /// Check if VPN is active using network interface detection
     /// This checks for utun interfaces which are used by most VPN implementations on iOS
     ///
-    /// Detection Strategy:
-    /// - utun0: Often used by system services (iCloud Private Relay, DNS over HTTPS)
-    ///          We skip this to avoid false positives
-    /// - utun1+: Almost exclusively used by VPN apps (WireGuard, OpenVPN, etc.)
-    /// - ipsec*: Legacy IKEv2 VPN interfaces (rare but still used)
+    /// Detection Strategy (v1.0.2 Security Fix):
+    /// - utun0: System services (iCloud Private Relay, DNS over HTTPS) - SKIPPED
+    /// - utun1+: VPN connections (WireGuard, OpenVPN, commercial VPNs) - DETECTED
+    /// - ipsec*: Legacy IKEv2 VPN interfaces - DETECTED
     ///
-    /// Note: This is a heuristic approach. Some edge cases:
-    /// - Corporate VPNs might use utun0
-    /// - Some system features use utun1
-    /// - Future iOS versions might change interface naming
+    /// Security Improvements:
+    /// - Changed threshold from >= 2 to >= 1 to prevent bypass attacks
+    /// - Removed debug logging in production builds (only in DEBUG mode)
+    /// - Maintains minimal false positives while closing security gap
     ///
-    /// For production use, consider:
-    /// 1. Adjusting the utun threshold based on your requirements
-    /// 2. Implementing additional checks (e.g., routing table inspection)
-    /// 3. Testing with your target VPN providers
+    /// Note: This is a heuristic approach with the following trade-offs:
+    /// - Very low false positive rate (skips only utun0)
+    /// - High detection rate for commercial and open-source VPNs
+    /// - Corporate VPNs on utun0 may be missed (extremely rare)
+    ///
+    /// For production use:
+    /// - Monitor VPN detection events in your security logs
+    /// - Test with your organization's VPN solutions
+    /// - Combine with server-side validation if needed
     func isVpnActive() -> Bool {
         return checkVpnNetworkInterfaces()
     }
@@ -623,8 +627,8 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             // Only check interfaces that are UP and RUNNING
             guard (flags & IFF_UP) != 0 && (flags & IFF_RUNNING) != 0 else { continue }
 
-            // CRITICAL FIX: Check utun interfaces
-            // utun0 is often system services (iCloud Private Relay, DNS over HTTPS, etc.)
+            // SECURITY FIX: Check utun interfaces
+            // utun0 is typically system services (iCloud Private Relay, DNS over HTTPS, etc.)
             // utun1+ are almost always VPNs (WireGuard, OpenVPN, commercial VPN apps)
             if name.hasPrefix("utun") {
                 let suffix = String(name.dropFirst("utun".count))
@@ -632,21 +636,22 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
                 // Ensure the suffix is a valid number
                 guard let interfaceNum = Int(suffix) else { continue }
 
-                // DEBUG: Log all utun interfaces
+                #if DEBUG
                 let hasIP = hasValidIPAddress(interface: interface)
-                print("🔍 [VPN Debug] Found \(name): interfaceNum=\(interfaceNum), hasIP=\(hasIP)")
+                NSLog("[VPN Detection] Found \(name): interfaceNum=\(interfaceNum), hasIP=\(hasIP)")
+                #endif
 
-                // TUNABLE THRESHOLD: Change this based on your requirements
-                // Conservative (fewer false positives): >= 2
-                // Balanced (recommended): >= 1
-                // Aggressive (catch everything): >= 0
-                // CHANGED TO >= 2 to avoid iCloud Private Relay false positives
-                if interfaceNum >= 2 {
-                    // Optional: Verify the interface has an IP address (active VPN)
-                    // Comment out if you want to detect configured-but-inactive VPNs
+                // PRODUCTION THRESHOLD: >= 1 (skip only utun0)
+                // utun0 = System services (iCloud Private Relay, etc.) - SKIP
+                // utun1+ = VPN connections - DETECT
+                // This prevents bypass attacks while minimizing false positives
+                if interfaceNum >= 1 {
+                    // Verify the interface has a valid IP address (active VPN)
                     if hasValidIPAddress(interface: interface) {
                         detectedInterfaces.append(name)
-                        print("✅ [VPN Debug] \(name) triggered VPN detection")
+                        #if DEBUG
+                        NSLog("[VPN Detection] \(name) triggered VPN detection")
+                        #endif
                         return true
                     }
                 }
@@ -654,11 +659,15 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
 
             // Check ipsec interfaces (legacy IKEv2, less common but still used)
             if name.hasPrefix("ipsec") {
-                print("🔍 [VPN Debug] Found ipsec interface: \(name)")
+                #if DEBUG
+                NSLog("[VPN Detection] Found ipsec interface: \(name)")
+                #endif
                 // ipsec interfaces are almost always VPNs
                 if hasValidIPAddress(interface: interface) {
                     detectedInterfaces.append(name)
-                    print("✅ [VPN Debug] \(name) triggered VPN detection")
+                    #if DEBUG
+                    NSLog("[VPN Detection] \(name) triggered VPN detection")
+                    #endif
                     return true
                 }
             }
@@ -670,9 +679,11 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             // }
         }
 
+        #if DEBUG
         if !detectedInterfaces.isEmpty {
-            print("⚠️ [VPN Debug] Interfaces found but no valid IPs: \(detectedInterfaces)")
+            NSLog("[VPN Detection] Interfaces found but no valid IPs: \(detectedInterfaces)")
         }
+        #endif
 
         return false
     }
@@ -684,7 +695,9 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     /// Filters out loopback and link-local addresses
     private func hasValidIPAddress(interface: UnsafeMutablePointer<ifaddrs>) -> Bool {
         guard let addr = interface.pointee.ifa_addr else {
-            print("   ↳ No address found")
+            #if DEBUG
+            NSLog("[VPN Detection] No address found")
+            #endif
             return false
         }
         let family = addr.pointee.sa_family
@@ -701,38 +714,48 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             let firstOctet = UInt8((ipHost >> 24) & 0xFF)
             let secondOctet = UInt8((ipHost >> 16) & 0xFF)
 
-            print("   ↳ IPv4: \(firstOctet).\(secondOctet).x.x")
+            #if DEBUG
+            NSLog("[VPN Detection] IPv4: \(firstOctet).\(secondOctet).x.x")
+            #endif
 
             // Exclude:
             // - Zero address (0.0.0.0)
             if ip == 0 {
-                print("   ↳ Rejected: Zero address")
+                #if DEBUG
+                NSLog("[VPN Detection] Rejected: Zero address")
+                #endif
                 return false
             }
 
             // - Loopback (127.0.0.0/8)
             if firstOctet == 127 {
-                print("   ↳ Rejected: Loopback")
+                #if DEBUG
+                NSLog("[VPN Detection] Rejected: Loopback")
+                #endif
                 return false
             }
 
             // - Link-local (169.254.0.0/16)
             if firstOctet == 169 && secondOctet == 254 {
-                print("   ↳ Rejected: Link-local")
+                #if DEBUG
+                NSLog("[VPN Detection] Rejected: Link-local")
+                #endif
                 return false
             }
 
+            #if DEBUG
             // VPN typical ranges (for debugging):
             // 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
             if firstOctet == 10 {
-                print("   ↳ Accepted: Private 10.x.x.x (common VPN range)")
+                NSLog("[VPN Detection] Accepted: Private 10.x.x.x (common VPN range)")
             } else if firstOctet == 172 && secondOctet >= 16 && secondOctet <= 31 {
-                print("   ↳ Accepted: Private 172.16-31.x.x (common VPN range)")
+                NSLog("[VPN Detection] Accepted: Private 172.16-31.x.x (common VPN range)")
             } else if firstOctet == 192 && secondOctet == 168 {
-                print("   ↳ Accepted: Private 192.168.x.x")
+                NSLog("[VPN Detection] Accepted: Private 192.168.x.x")
             } else {
-                print("   ↳ Accepted: Public IP")
+                NSLog("[VPN Detection] Accepted: Public IP")
             }
+            #endif
 
             return true
 
@@ -750,22 +773,32 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             // Link-local: starts with fe80
             let isLinkLocal = bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80
 
-            print("   ↳ IPv6: \(String(format: "%02x%02x", bytes[0], bytes[1])):...")
+            #if DEBUG
+            NSLog("[VPN Detection] IPv6: \(String(format: "%02x%02x", bytes[0], bytes[1])):...")
+            #endif
 
             if isLoopback {
-                print("   ↳ Rejected: Loopback ::1")
+                #if DEBUG
+                NSLog("[VPN Detection] Rejected: Loopback ::1")
+                #endif
                 return false
             }
             if isLinkLocal {
-                print("   ↳ Rejected: Link-local fe80::")
+                #if DEBUG
+                NSLog("[VPN Detection] Rejected: Link-local fe80::")
+                #endif
                 return false
             }
 
-            print("   ↳ Accepted: Valid IPv6")
+            #if DEBUG
+            NSLog("[VPN Detection] Accepted: Valid IPv6")
+            #endif
             return true
         }
 
-        print("   ↳ Unknown address family: \(family)")
+        #if DEBUG
+        NSLog("[VPN Detection] Unknown address family: \(family)")
+        #endif
         return false
     }
 
