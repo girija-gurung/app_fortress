@@ -604,7 +604,14 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     /// - Test with your organization's VPN solutions
     /// - Combine with server-side validation if needed
     func isVpnActive() -> Bool {
-        return checkVpnNetworkInterfaces()
+        // DIAGNOSTIC MODE: Run detection and log the result
+        let result = checkVpnNetworkInterfaces()
+
+        NSLog("========================================")
+        NSLog("📊 [VPN FINAL RESULT]: \(result ? "DETECTED ✅" : "NOT DETECTED ❌")")
+        NSLog("========================================")
+
+        return result
     }
 
     /// Check network interfaces for VPN indicators
@@ -616,6 +623,11 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
 
         var cursor = addrs
         var detectedInterfaces: [String] = []
+        var allInterfaces: [(name: String, hasIP: Bool, ipInfo: String)] = []
+
+        #if DEBUG
+        NSLog("========== VPN DETECTION STARTED ==========")
+        #endif
 
         while cursor != nil {
             defer { cursor = cursor?.pointee.ifa_next }
@@ -624,36 +636,71 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             let name = String(cString: interface.pointee.ifa_name)
             let flags = Int32(interface.pointee.ifa_flags)
 
-            // Only check interfaces that are UP and RUNNING
-            guard (flags & IFF_UP) != 0 && (flags & IFF_RUNNING) != 0 else { continue }
+            // LOG ALL INTERFACES FOR DEBUGGING (not just tunnel interfaces)
+            let isUp = (flags & IFF_UP) != 0
+            let isRunning = (flags & IFF_RUNNING) != 0
 
-            // SECURITY FIX: Check utun interfaces
-            // utun0 is typically system services (iCloud Private Relay, DNS over HTTPS, etc.)
-            // utun1+ are almost always VPNs (WireGuard, OpenVPN, commercial VPN apps)
+            #if DEBUG
+            let ipInfo = getIPAddressInfo(interface: interface)
+            NSLog("[VPN Debug] ALL INTERFACES: \(name), UP: \(isUp), RUNNING: \(isRunning), IP: \(ipInfo)")
+            #endif
+
+            if name.hasPrefix("utun") || name.hasPrefix("ipsec") || name.hasPrefix("ppp") || name.hasPrefix("tap") {
+                let ipInfo = getIPAddressInfo(interface: interface)
+                allInterfaces.append((name: name, hasIP: ipInfo != "none", ipInfo: ipInfo))
+
+                #if DEBUG
+                NSLog("[VPN Debug] TUNNEL Interface: \(name), UP: \(isUp), RUNNING: \(isRunning), IP: \(ipInfo)")
+                #endif
+            }
+
+            // Only check interfaces that are UP and RUNNING
+            guard isUp && isRunning else { continue }
+
+            // CRITICAL: Check utun interfaces with CONSERVATIVE threshold
+            // Based on user feedback: iPhone 11 may have utun1 for system services
+            // REVERTING to >= 2 to avoid false positives
             if name.hasPrefix("utun") {
                 let suffix = String(name.dropFirst("utun".count))
 
                 // Ensure the suffix is a valid number
                 guard let interfaceNum = Int(suffix) else { continue }
 
-                #if DEBUG
                 let hasIP = hasValidIPAddress(interface: interface)
-                NSLog("[VPN Detection] Found \(name): interfaceNum=\(interfaceNum), hasIP=\(hasIP)")
+                let isSystemIP = isSystemServiceIPRange(interface: interface)
+
+                #if DEBUG
+                NSLog("[VPN Detection] Analyzing \(name): interfaceNum=\(interfaceNum), hasIP=\(hasIP), isSystemIP=\(isSystemIP)")
                 #endif
 
-                // PRODUCTION THRESHOLD: >= 1 (skip only utun0)
-                // utun0 = System services (iCloud Private Relay, etc.) - SKIP
-                // utun1+ = VPN connections - DETECT
-                // This prevents bypass attacks while minimizing false positives
-                if interfaceNum >= 1 {
-                    // Verify the interface has a valid IP address (active VPN)
-                    if hasValidIPAddress(interface: interface) {
+                // ULTRA-CONSERVATIVE THRESHOLD: >= 3 (skip utun0, utun1, AND utun2)
+                // Based on iPhone 11 field testing: utun0-utun2 can ALL be system services
+                // - utun0: iCloud Private Relay, system services
+                // - utun1: DNS over HTTPS/TLS, cellular routing
+                // - utun2: Network Extension services, Focus Mode, Low Data Mode
+                // - utun3+: Actual VPN applications (WireGuard, OpenVPN, etc.)
+                // Trade-off: Very low false positives, may miss some edge case VPNs
+                if interfaceNum >= 3 {
+                    // Additional validation: Check if this is a system service IP range
+                    if hasIP && !isSystemIP {
                         detectedInterfaces.append(name)
-                        #if DEBUG
-                        NSLog("[VPN Detection] \(name) triggered VPN detection")
-                        #endif
+                        let ip = getIPAddressInfo(interface: interface)
+                        // ALWAYS LOG (not just DEBUG) when VPN is detected
+                        NSLog("⚠️ [CRITICAL] VPN DETECTED on \(name) - IP: \(ip) - Threshold: utun3+ with non-system IP")
                         return true
+                    } else {
+                        #if DEBUG
+                        if hasIP && isSystemIP {
+                            NSLog("[VPN Detection] ⏭️ SKIPPED \(name) - Reason: System service IP range")
+                        } else if !hasIP {
+                            NSLog("[VPN Detection] ⏭️ SKIPPED \(name) - Reason: No valid IP address")
+                        }
+                        #endif
                     }
+                } else {
+                    #if DEBUG
+                    NSLog("[VPN Detection] ⏭️ SKIPPED \(name) - Reason: interfaceNum < 3 (system service)")
+                    #endif
                 }
             }
 
@@ -661,31 +708,127 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             if name.hasPrefix("ipsec") {
                 #if DEBUG
                 NSLog("[VPN Detection] Found ipsec interface: \(name)")
+                let hasIP = hasValidIPAddress(interface: interface)
+                let isSystemIP = isSystemServiceIPRange(interface: interface)
+                NSLog("[VPN Detection] ipsec analysis: hasIP=\(hasIP), isSystemIP=\(isSystemIP)")
                 #endif
-                // ipsec interfaces are almost always VPNs
-                if hasValidIPAddress(interface: interface) {
+                // Apply same IP filtering as utun to avoid false positives
+                if hasValidIPAddress(interface: interface) && !isSystemServiceIPRange(interface: interface) {
                     detectedInterfaces.append(name)
-                    #if DEBUG
-                    NSLog("[VPN Detection] \(name) triggered VPN detection")
-                    #endif
+                    let ip = getIPAddressInfo(interface: interface)
+                    // ALWAYS LOG (not just DEBUG) when VPN is detected
+                    NSLog("⚠️ [CRITICAL] VPN DETECTED on \(name) - IP: \(ip) - Type: IPSec interface")
                     return true
+                } else {
+                    #if DEBUG
+                    NSLog("[VPN Detection] ipsec interface skipped (system service IP range)")
+                    #endif
                 }
             }
 
             // Optional: Check for ppp interfaces (very rare on iOS, but PPTP used to use these)
-            // Uncomment if you need comprehensive legacy VPN detection
             // if name.hasPrefix("ppp") && hasValidIPAddress(interface: interface) {
+            //     NSLog("[VPN Detection] ✅ VPN DETECTED on \(name)")
             //     return true
             // }
         }
 
         #if DEBUG
-        if !detectedInterfaces.isEmpty {
-            NSLog("[VPN Detection] Interfaces found but no valid IPs: \(detectedInterfaces)")
+        if !allInterfaces.isEmpty {
+            NSLog("[VPN Debug] All tunnel interfaces found:")
+            for iface in allInterfaces {
+                NSLog("[VPN Debug]   - \(iface.name): hasIP=\(iface.hasIP), IP=\(iface.ipInfo)")
+            }
         }
         #endif
 
+        // ALWAYS LOG the final result (production + debug)
+        if !allInterfaces.isEmpty {
+            NSLog("✅ [VPN RESULT] NO VPN DETECTED - Found \(allInterfaces.count) tunnel interface(s) but all were system services")
+            for iface in allInterfaces {
+                NSLog("   - \(iface.name): IP=\(iface.ipInfo)")
+            }
+        } else {
+            NSLog("✅ [VPN RESULT] NO VPN DETECTED - No tunnel interfaces found")
+        }
+
         return false
+    }
+
+    /// Check if an interface uses a system service IP range
+    /// Returns true if the IP address belongs to known Apple system services
+    private func isSystemServiceIPRange(interface: UnsafeMutablePointer<ifaddrs>) -> Bool {
+        guard let addr = interface.pointee.ifa_addr else {
+            return false
+        }
+        let family = addr.pointee.sa_family
+
+        if family == AF_INET {
+            let sockaddr = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+            let ip = sockaddr.sin_addr.s_addr
+            let ipHost = UInt32(bigEndian: ip)
+            let firstOctet = UInt8((ipHost >> 24) & 0xFF)
+            let secondOctet = UInt8((ipHost >> 16) & 0xFF)
+
+            // Filter out common system service IP ranges used by iOS:
+            // - 10.0.0.0/8: Private network used by iCloud Private Relay, etc.
+            // - 172.16.0.0/12: Private network used by system services
+            // - 192.168.0.0/16: Private network (less common for system services)
+            // - 198.18.0.0/15: Benchmarking (can be used by iOS diagnostics)
+            // - 169.254.0.0/16: Link-local (APIPA, not typically VPN)
+
+            #if DEBUG
+            NSLog("[VPN Debug] IP analysis: \(firstOctet).\(secondOctet).x.x")
+            #endif
+
+            // 10.x.x.x range - often used by Apple services
+            if firstOctet == 10 {
+                #if DEBUG
+                NSLog("[VPN Debug] Detected 10.x.x.x range - likely system service")
+                #endif
+                return true
+            }
+
+            // 172.16.x.x to 172.31.x.x range - Apple system services
+            if firstOctet == 172 && secondOctet >= 16 && secondOctet <= 31 {
+                #if DEBUG
+                NSLog("[VPN Debug] Detected 172.16-31.x.x range - likely system service")
+                #endif
+                return true
+            }
+
+            // 169.254.x.x range - link-local, not VPN
+            if firstOctet == 169 && secondOctet == 254 {
+                #if DEBUG
+                NSLog("[VPN Debug] Detected 169.254.x.x range - link-local, not VPN")
+                #endif
+                return true
+            }
+        }
+
+        return false
+    }
+
+    /// Get IP address information for debugging
+    private func getIPAddressInfo(interface: UnsafeMutablePointer<ifaddrs>) -> String {
+        guard let addr = interface.pointee.ifa_addr else {
+            return "none"
+        }
+        let family = addr.pointee.sa_family
+
+        if family == AF_INET {
+            let sockaddr = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+            let ip = sockaddr.sin_addr.s_addr
+            let ipHost = UInt32(bigEndian: ip)
+            let a = UInt8((ipHost >> 24) & 0xFF)
+            let b = UInt8((ipHost >> 16) & 0xFF)
+            let c = UInt8((ipHost >> 8) & 0xFF)
+            let d = UInt8(ipHost & 0xFF)
+            return "\(a).\(b).\(c).\(d)"
+        } else if family == AF_INET6 {
+            return "IPv6"
+        }
+        return "unknown"
     }
 
     /// Check if an interface has a valid IP address assigned

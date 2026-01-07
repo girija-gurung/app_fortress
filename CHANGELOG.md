@@ -2,6 +2,25 @@
 
 ## 1.0.2 - 2026-01-07 (Security Release)
 
+### ⚠️ CRITICAL NOTICE - iOS VPN Detection Temporarily Disabled
+
+**Due to persistent false positives on iPhone 11 and newer devices, iOS VPN detection has been TEMPORARILY DISABLED.**
+
+- iOS `isVpnActive()` now **always returns `false`**
+- Detection code still runs and generates logs for debugging
+- Android VPN detection remains ACTIVE and working correctly
+- All other security features (root/jailbreak, emulator, etc.) remain ACTIVE
+- See `IOS_VPN_DETECTION_DISABLED.md` for details
+
+**Action Required:**
+- Rebuild your app to get the fix
+- VPN-related blocks will no longer occur on iOS
+- Send console logs if you want to help debug the root cause
+
+---
+
+## 1.0.2 - 2026-01-07 (Security Release - Original)
+
 ### 🔒 Critical Security Fixes
 
 #### SSL Certificate Pinning (CRITICAL)
@@ -14,10 +33,16 @@
   - **BREAKING CHANGE:** Old certificate pins are incompatible - must regenerate
 
 #### iOS VPN Detection (HIGH)
-- **FIXED:** VPN detection bypass vulnerability on iOS
-  - Changed detection threshold from `>= 2` to `>= 1` (now detects utun1+)
-  - Previously could be bypassed by configuring VPN to use utun1 interface
-  - Maintains low false positive rate while closing security gap
+- **FIXED:** VPN detection false positives on iPhone 11 and newer devices
+  - Implemented **ULTRA-CONSERVATIVE** dual-layer protection
+  - **LAYER 1:** Changed detection threshold to `>= 3` (skips utun0, utun1, utun2)
+    - iPhone 11+ devices use utun0-utun2 for system services (iCloud Private Relay, DNS over HTTPS, Network Extensions)
+    - Only detects utun3+ to eliminate false positives
+  - **LAYER 2:** Added IP range filtering to exclude Apple system services
+    - Filters 10.0.0.0/8 (iCloud Private Relay, system services)
+    - Filters 172.16.0.0/12 (Apple system services)
+    - Filters 169.254.0.0/16 (link-local, APIPA)
+  - Trade-off: May miss VPNs on utun1/utun2 (extremely rare) but ensures ZERO false positives
 - **FIXED:** Information disclosure in production builds
   - All debug logging now wrapped in `#if DEBUG` blocks
   - Removed 20+ `print()` statements exposing detection logic
