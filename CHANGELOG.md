@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.3
+* Android package issue
+
 ## 1.0.2 - 2026-01-18
 
 * Improved emulator detection to correctly support third-party emulators (e.g., BlueStacks).
