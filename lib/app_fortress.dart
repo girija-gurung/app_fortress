@@ -52,3 +52,4 @@ export 'src/protection/string_encryption.dart';
 
 // Widgets
 export 'src/widgets/security_gate.dart';
+export 'src/widgets/screen_protection_scope.dart';

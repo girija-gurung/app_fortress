@@ -87,4 +87,25 @@ abstract class AppFortressPlatform extends PlatformInterface {
   Future<bool> isVpnActive() {
     throw UnimplementedError('isVpnActive() has not been implemented.');
   }
+
+  /// Check if Android developer options are enabled
+  Future<bool> isDeveloperOptionsEnabled() {
+    throw UnimplementedError(
+        'isDeveloperOptionsEnabled() has not been implemented.');
+  }
+
+  /// Check if Android USB debugging (ADB) is enabled
+  Future<bool> isAdbEnabled() {
+    throw UnimplementedError('isAdbEnabled() has not been implemented.');
+  }
+
+  /// Enable screenshot/screen-recording protection where supported.
+  Future<bool> enableScreenProtection() {
+    throw UnimplementedError('enableScreenProtection() has not been implemented.');
+  }
+
+  /// Disable screenshot/screen-recording protection where supported.
+  Future<bool> disableScreenProtection() {
+    throw UnimplementedError('disableScreenProtection() has not been implemented.');
+  }
 }

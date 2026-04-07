@@ -173,7 +173,9 @@ class _HomePageState extends State<HomePage> {
         d.isHookingDetected ||
         d.isDebuggable ||
         d.isProxyEnabled ||
-        d.isVpnActive;
+        d.isVpnActive ||
+        d.isDeveloperOptionsEnabled ||
+        d.isAdbEnabled;
   }
 
   Widget _buildStatusCard() {
@@ -278,6 +280,10 @@ class _HomePageState extends State<HomePage> {
             _buildCheckItem(
                 'Proxy Enabled', _deviceInfo?.isProxyEnabled ?? false),
             _buildCheckItem('VPN Active', _deviceInfo?.isVpnActive ?? false),
+            _buildCheckItem(
+                'Developer Options',
+                _deviceInfo?.isDeveloperOptionsEnabled ?? false),
+            _buildCheckItem('USB Debugging (ADB)', _deviceInfo?.isAdbEnabled ?? false),
           ],
         ),
       ),

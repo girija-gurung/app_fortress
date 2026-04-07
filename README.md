@@ -153,6 +153,8 @@ SecurityConfig(
   blockOnDebugger: false,      // Don't block debugger
   blockOnProxy: false,         // Don't block proxy
   blockOnVpn: false,           // Don't block VPN
+  blockOnDeveloperOptions: false, // Don't block developer options
+  blockOnAdb: false,           // Don't block USB debugging
 )
 ```
 
@@ -166,9 +168,37 @@ await AppFortress.configure(
     expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
     blockOnProxy: true,   // Block MITM attacks
     blockOnVpn: false,    // Allow VPN (optional)
+    blockOnDeveloperOptions: false, // Optional
+    blockOnAdb: false,    // Optional (set true for high-security)
   ),
 );
 ```
+
+#### Policy Presets (Recommended)
+
+Use opinionated presets to reduce misconfiguration risk:
+
+```dart
+// Banking / fintech: strictest defaults
+final banking = SecurityConfig.banking(
+  expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
+);
+
+// Consumer app: balanced security vs. user friction
+final consumer = SecurityConfig.consumer(
+  expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
+);
+
+// Enterprise / managed fleets: strict, VPN-aware posture
+final enterprise = SecurityConfig.enterprise(
+  expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
+);
+```
+
+Preset summary:
+- `banking`: blocks root/emulator/debugger/hooking/proxy/debug build/ADB
+- `consumer`: blocks root/debugger/hooking/debug build, detects others
+- `enterprise`: blocks root/emulator/debugger/hooking/proxy/VPN/debug build/ADB
 
 This is equivalent to:
 ```dart
@@ -181,6 +211,8 @@ SecurityConfig(
   blockOnDebugger: true,       // Block debugger
   blockOnProxy: true,          // Block proxy/MITM
   blockOnVpn: false,           // Allow VPN
+  blockOnDeveloperOptions: false, // Optional: block developer options
+  blockOnAdb: false,           // Optional: block USB debugging
 )
 ```
 
@@ -199,8 +231,39 @@ await AppFortress.configure(
     blockOnDebugger: true,
     blockOnProxy: true,
     blockOnVpn: false,
+    blockOnDeveloperOptions: false,
+    blockOnAdb: true,          // Example: block ADB in production
   ),
 );
+```
+
+### SSL Pinning Bootstrap Helper
+
+For paynow-style initialization, you can build pin config with asset certificates
+in one call:
+
+```dart
+final pinConfig = await CertificatePinConfig.fromAssetCertificates(
+  pins: {
+    'api.example.com': [
+      'BASE64_SPKI_PIN_1',
+      'BASE64_SPKI_PIN_2', // key rotation
+    ],
+  },
+  certificateAssetPaths: {
+    // Optional legacy fallback (full cert bytes)
+    'api.example.com': 'assets/certificates/fullchain.pem',
+  },
+  allowOnFailure: false, // true only for local development
+);
+
+final pinned = PinnedHttpClient(config: pinConfig);
+```
+
+Or install globally for all `dart:io` HTTP clients:
+
+```dart
+HttpOverrides.global = PinnedHttpOverrides(config: pinConfig);
 ```
 
 ### Configuration Options Reference
@@ -215,6 +278,15 @@ await AppFortress.configure(
 | `blockOnDebugger` | `bool` | `true` | If `true`, debugger attachment blocks |
 | `blockOnProxy` | `bool` | `true` | If `true`, HTTP proxy detection blocks |
 | `blockOnVpn` | `bool` | `false` | If `true`, VPN connection blocks |
+| `blockOnDeveloperOptions` | `bool` | `false` | If `true`, Android Developer Options enabled blocks |
+| `blockOnAdb` | `bool` | `false` | If `true`, Android USB debugging (ADB) enabled blocks |
+
+Available presets:
+- `SecurityConfig.development()`
+- `SecurityConfig.production(...)`
+- `SecurityConfig.banking(...)`
+- `SecurityConfig.consumer(...)`
+- `SecurityConfig.enterprise(...)`
 
 ---
 
@@ -365,6 +437,12 @@ final isProxy = await AppFortress.isProxyEnabled();
 
 // VPN detection
 final isVpn = await AppFortress.isVpnActive();
+
+// Android only: Developer options
+final isDevOptions = await AppFortress.isDeveloperOptionsEnabled();
+
+// Android only: USB debugging (ADB)
+final isAdbEnabled = await AppFortress.isAdbEnabled();
 ```
 
 ### Attestation
@@ -394,6 +472,8 @@ print(info.isDebuggerAttached); // Debugger status
 print(info.isHookingDetected);  // Hooking status
 print(info.isProxyEnabled);     // Proxy status
 print(info.isVpnActive);        // VPN status
+print(info.isDeveloperOptionsEnabled); // Android developer options status
+print(info.isAdbEnabled);       // Android ADB status
 print(info.signatureSha256);    // App signature (Android)
 print(info.installSource);      // Install source
 ```
@@ -405,6 +485,9 @@ final isValid = await AppFortress.verifySignature(
   expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
 );
 ```
+
+On iOS, passing `expectedSignatures` throws `UNSUPPORTED` by design. Use
+App Attest + server-side verification for signature/integrity policy decisions.
 
 ---
 
@@ -598,8 +681,10 @@ Future<void> secureApiCall() async {
 | `HOOKING_DETECTED` | Critical | Frida/Xposed detected |
 | `PROXY_DETECTED` | High | HTTP proxy configured |
 | `VPN_DETECTED` | Medium | VPN is active |
-| `DEBUGGABLE_BUILD` | Low | App is debug build |
-| `SIGNATURE_INVALID` | Critical | App signature mismatch |
+| `DEVELOPER_OPTIONS_ENABLED` | Medium | Android Developer Options enabled |
+| `ADB_ENABLED` | High | Android USB debugging enabled |
+| `DEBUG_BUILD` | Low | App is debug build |
+| `SIGNATURE_MISMATCH` | Critical | App signature mismatch |
 
 ---
 

@@ -17,6 +17,8 @@ class DeviceSecurityInfo {
   final bool isDebuggable;
   final bool isProxyEnabled;
   final bool isVpnActive;
+  final bool isDeveloperOptionsEnabled;
+  final bool isAdbEnabled;
   final String? installSource;
   final String? signatureSha256;
   final List<SecurityThreat> threats;
@@ -38,6 +40,8 @@ class DeviceSecurityInfo {
     this.isDebuggable = false,
     this.isProxyEnabled = false,
     this.isVpnActive = false,
+    this.isDeveloperOptionsEnabled = false,
+    this.isAdbEnabled = false,
     this.installSource,
     this.signatureSha256,
     this.threats = const [],
@@ -50,7 +54,9 @@ class DeviceSecurityInfo {
       isEmulator ||
       isDebuggerAttached ||
       isHookingDetected ||
-      isProxyEnabled;
+      isProxyEnabled ||
+      isDeveloperOptionsEnabled ||
+      isAdbEnabled;
 
   /// Check if installed from official store
   bool get isOfficialInstall =>
@@ -75,6 +81,9 @@ class DeviceSecurityInfo {
       isDebuggable: map['isDebuggable'] as bool? ?? false,
       isProxyEnabled: map['isProxyEnabled'] as bool? ?? false,
       isVpnActive: map['isVpnActive'] as bool? ?? false,
+      isDeveloperOptionsEnabled:
+          map['isDeveloperOptionsEnabled'] as bool? ?? false,
+      isAdbEnabled: map['isAdbEnabled'] as bool? ?? false,
       installSource: map['installSource'] as String?,
       signatureSha256: map['signatureSha256'] as String?,
       threats: (map['threats'] as List? ?? [])
@@ -103,6 +112,8 @@ class DeviceSecurityInfo {
       'isDebuggable': isDebuggable,
       'isProxyEnabled': isProxyEnabled,
       'isVpnActive': isVpnActive,
+      'isDeveloperOptionsEnabled': isDeveloperOptionsEnabled,
+      'isAdbEnabled': isAdbEnabled,
       'installSource': installSource,
       'signatureSha256': signatureSha256,
       'threats': threats.map((t) => t.toMap()).toList(),

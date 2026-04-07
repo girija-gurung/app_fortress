@@ -1,11 +1,15 @@
 package com.app.fortress
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.view.WindowManager
 import android.util.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
@@ -36,10 +40,11 @@ import android.os.Build
  *   -> DebuggerDetector (Domain Logic)
  *   -> Native C Layer (Low-level Checks)
  */
-class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
+class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     private lateinit var channel: MethodChannel
     private lateinit var context: Context
+    private var activity: Activity? = null
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var nativeLibLoaded = false
 
@@ -49,6 +54,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
     private lateinit var proxyDetector: ProxyDetector
     private lateinit var vpnDetector: VpnDetector
     private lateinit var debuggerDetector: DebuggerDetector
+    private lateinit var developerOptionsDetector: DeveloperOptionsDetector
 
     companion object {
         private const val TAG = "AppFortress"
@@ -86,6 +92,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
         rootDetector = RootDetector(context) { nativeCheck { nativeIsRooted() } }
         proxyDetector = ProxyDetector(context) { nativeCheck { nativeIsProxyEnabled() } }
         vpnDetector = VpnDetector(context) { nativeCheck { nativeIsVpnActive() } }
+        developerOptionsDetector = DeveloperOptionsDetector(context)
         debuggerDetector = DebuggerDetector(
             context,
             nativeCheck = { nativeCheck { nativeIsDebuggerAttached() } },
@@ -120,6 +127,10 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
             "isRooted" -> result.success(rootDetector.isRooted())
             "isEmulator" -> result.success(emulatorDetector.isEmulator())
             "isDebuggerAttached" -> result.success(debuggerDetector.isDebuggerAttached())
+            "isHookingDetected" -> result.success(debuggerDetector.isHookingDetected())
+            "isDeveloperOptionsEnabled" ->
+                result.success(developerOptionsDetector.isDeveloperOptionsEnabled())
+            "isAdbEnabled" -> result.success(developerOptionsDetector.isAdbEnabled())
             "getAndroidId" -> {
                  val androidId = android.provider.Settings.Secure.getString(
                      context.contentResolver, 
@@ -137,7 +148,24 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
             "getSignature" -> result.success(getSignatureSha256())
             "isProxyEnabled" -> result.success(proxyDetector.isProxyEnabled())
             "isVpnActive" -> result.success(vpnDetector.isVpnActive())
+            "enableScreenProtection" -> result.success(setScreenProtection(true))
+            "disableScreenProtection" -> result.success(setScreenProtection(false))
             else -> result.notImplemented()
+        }
+    }
+
+    private fun setScreenProtection(enabled: Boolean): Boolean {
+        val currentActivity = activity ?: return false
+        return try {
+            if (enabled) {
+                currentActivity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                currentActivity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to toggle screen protection", e)
+            false
         }
     }
 
@@ -150,9 +178,19 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
         scope.launch {
             try {
                 // Use StandardIntegrityManager (simpler for this example)
-                // Real implementation would involve IntegrityTokenResponse logic
-                // keeping it stubbed/simple to focus on local checks as per request
-                result.success("play_integrity_token_placeholder")
+                // Real implementation would involve IntegrityTokenResponse logic.
+                // Keep response shape compatible with AttestationResult.fromMap().
+                result.success(
+                    mapOf(
+                        "token" to "play_integrity_token_placeholder",
+                        "platform" to "android",
+                        "timestamp" to System.currentTimeMillis(),
+                        "metadata" to mapOf(
+                            "cloudProjectNumber" to cloudProjectNumber,
+                            "nonceLength" to nonce.length
+                        )
+                    )
+                )
             } catch (e: Exception) {
                 result.error("ATTESTATION_FAILED", e.message, null)
             }
@@ -171,6 +209,8 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
             val isDebuggable = isDebuggable()
             val isProxyEnabled = proxyDetector.isProxyEnabled()
             val isVpnActive = vpnDetector.isVpnActive()
+            val isDeveloperOptionsEnabled = developerOptionsDetector.isDeveloperOptionsEnabled()
+            val isAdbEnabled = developerOptionsDetector.isAdbEnabled()
 
             // Run all checks using delegated detectors
             if (isRooted) {
@@ -190,7 +230,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
                     "message" to "Hooking framework detected"))
             }
             if (isDebuggable) {
-                threats.add(mapOf("code" to "DEBUGGABLE_BUILD", "severity" to "low", "blocking" to false,
+                threats.add(mapOf("code" to "DEBUG_BUILD", "severity" to "low", "blocking" to false,
                     "message" to "Debug build"))
             }
             if (isProxyEnabled) {
@@ -201,17 +241,27 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
                 threats.add(mapOf("code" to "VPN_DETECTED", "severity" to "medium", "blocking" to false,
                     "message" to "VPN connection active"))
             }
-
-            // Internal verifySignature for full check (fails open if no expected signature, as per legacy logic)
-            // Note: legacy runFullSecurityCheck didn't check signatures, so we keep this minimal 
-            // or we could remove it if strict parity is needed. Keeping it but relying on default functionality.
-            if (!verifySignature(emptyList())) { 
-                 // This block will never be reached because verifySignature(empty) returns true
-                 // retaining structure for future extensibility
-                 threats.add(mapOf("code" to "TAMPERING", "severity" to "critical", "blocking" to true,
-                    "message" to "App signature mismatch"))
+            if (isDeveloperOptionsEnabled) {
+                threats.add(
+                    mapOf(
+                        "code" to "DEVELOPER_OPTIONS_ENABLED",
+                        "severity" to "medium",
+                        "blocking" to false,
+                        "message" to "Developer options are enabled"
+                    )
+                )
             }
-            
+            if (isAdbEnabled) {
+                threats.add(
+                    mapOf(
+                        "code" to "ADB_ENABLED",
+                        "severity" to "high",
+                        "blocking" to false,
+                        "message" to "USB debugging (ADB) is enabled"
+                    )
+                )
+            }
+
             val installer = getInstallSource()
             if (installer !in TRUSTED_INSTALLERS && installer != "unknown") {
                  threats.add(mapOf("code" to "UNTRUSTED_INSTALL_SOURCE", "severity" to "low", "blocking" to false,
@@ -242,6 +292,8 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
                 "isDebuggable" to isDebuggable,
                 "isProxyEnabled" to isProxyEnabled,
                 "isVpnActive" to isVpnActive,
+                "isDeveloperOptionsEnabled" to isDeveloperOptionsEnabled,
+                "isAdbEnabled" to isAdbEnabled,
                 "installSource" to installer,
                 "isFromTrustedSource" to (installer in TRUSTED_INSTALLERS),
                 "signatureSha256" to getSignatureSha256(),
@@ -363,5 +415,21 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler {
                 false
             }
         } else false
+    }
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        activity = binding.activity
+    }
+
+    override fun onDetachedFromActivityForConfigChanges() {
+        activity = null
+    }
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
+        activity = binding.activity
+    }
+
+    override fun onDetachedFromActivity() {
+        activity = null
     }
 }

@@ -111,6 +111,29 @@ class MethodChannelAppFortress extends AppFortressPlatform {
   }
 
   @override
+  Future<bool> isDeveloperOptionsEnabled() async {
+    return await methodChannel.invokeMethod<bool>('isDeveloperOptionsEnabled') ??
+        false;
+  }
+
+  @override
+  Future<bool> isAdbEnabled() async {
+    return await methodChannel.invokeMethod<bool>('isAdbEnabled') ?? false;
+  }
+
+  @override
+  Future<bool> enableScreenProtection() async {
+    return await methodChannel.invokeMethod<bool>('enableScreenProtection') ??
+        false;
+  }
+
+  @override
+  Future<bool> disableScreenProtection() async {
+    return await methodChannel.invokeMethod<bool>('disableScreenProtection') ??
+        false;
+  }
+
+  @override
   Future<SecurityStatus> runSecurityCheck() async {
     final result = await methodChannel.invokeMethod<Map<dynamic, dynamic>>(
       'runFullSecurityCheck',

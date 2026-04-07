@@ -28,6 +28,14 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     private static let channelName = "com.app.fortress/security"
     private var attestKeyId: String?
     private let keyIdKey = "com.app.fortress.attestKeyId"
+    private var isScreenProtectionEnabled = false
+    private var captureMaskWindow: UIWindow?
+    private var screenshotObserver: NSObjectProtocol?
+    private var captureObserver: NSObjectProtocol?
+
+    deinit {
+        unregisterScreenProtectionObservers()
+    }
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let channel = FlutterMethodChannel(
@@ -67,7 +75,19 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             result(isHookingDetected())
 
         case "verifySignature":
-            result(verifyCodeSignature())
+            let args = call.arguments as? [String: Any]
+            let expectedSignatures = args?["expectedSignatures"] as? [String] ?? []
+            if !expectedSignatures.isEmpty {
+                result(
+                    FlutterError(
+                        code: "UNSUPPORTED",
+                        message: "iOS explicit signature fingerprint comparison is unsupported. Use App Attest + server-side verification.",
+                        details: nil
+                    )
+                )
+            } else {
+                result(verifyCodeSignature())
+            }
 
         case "runFullSecurityCheck":
             runFullSecurityCheck(result: result)
@@ -81,9 +101,119 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
         case "isVpnActive":
             result(isVpnActive())
 
+        case "isDeveloperOptionsEnabled":
+            result(false)
+
+        case "isAdbEnabled":
+            result(false)
+
+        case "enableScreenProtection":
+            result(enableScreenProtection())
+
+        case "disableScreenProtection":
+            result(disableScreenProtection())
+
         default:
             result(FlutterMethodNotImplemented)
         }
+    }
+
+    private func enableScreenProtection() -> Bool {
+        isScreenProtectionEnabled = true
+        registerScreenProtectionObserversIfNeeded()
+        applyCaptureMaskIfNeeded()
+        return true
+    }
+
+    private func disableScreenProtection() -> Bool {
+        isScreenProtectionEnabled = false
+        unregisterScreenProtectionObservers()
+        hideCaptureMask()
+        return true
+    }
+
+    private func registerScreenProtectionObserversIfNeeded() {
+        if captureObserver == nil {
+            captureObserver = NotificationCenter.default.addObserver(
+                forName: UIScreen.capturedDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.applyCaptureMaskIfNeeded()
+            }
+        }
+
+        if screenshotObserver == nil {
+            screenshotObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.userDidTakeScreenshotNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self = self, self.isScreenProtectionEnabled else { return }
+                self.showCaptureMask()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    self.applyCaptureMaskIfNeeded()
+                }
+            }
+        }
+    }
+
+    private func unregisterScreenProtectionObservers() {
+        if let observer = captureObserver {
+            NotificationCenter.default.removeObserver(observer)
+            captureObserver = nil
+        }
+        if let observer = screenshotObserver {
+            NotificationCenter.default.removeObserver(observer)
+            screenshotObserver = nil
+        }
+    }
+
+    private func applyCaptureMaskIfNeeded() {
+        guard isScreenProtectionEnabled else {
+            hideCaptureMask()
+            return
+        }
+        if UIScreen.main.isCaptured {
+            showCaptureMask()
+        } else {
+            hideCaptureMask()
+        }
+    }
+
+    private func showCaptureMask() {
+        if captureMaskWindow != nil { return }
+        guard let targetWindowScene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }) else {
+            return
+        }
+
+        let window = UIWindow(windowScene: targetWindowScene)
+        let controller = UIViewController()
+        controller.view.backgroundColor = .black
+
+        let label = UILabel()
+        label.text = "Screen protection enabled"
+        label.textColor = .white
+        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        controller.view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: controller.view.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: controller.view.centerYAnchor)
+        ])
+
+        window.rootViewController = controller
+        window.windowLevel = .alert + 1
+        window.frame = targetWindowScene.coordinateSpace.bounds
+        window.isHidden = false
+        captureMaskWindow = window
+    }
+
+    private func hideCaptureMask() {
+        captureMaskWindow?.isHidden = true
+        captureMaskWindow = nil
     }
 
     // MARK: - App Attest
@@ -263,6 +393,8 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             "installSource": getInstallSource(),
             "isProxyEnabled": isProxyEnabled(),
             "isVpnActive": isVpnActive(),
+            "isDeveloperOptionsEnabled": false,
+            "isAdbEnabled": false,
             "threats": threats,
             "timestamp": Int(Date().timeIntervalSince1970 * 1000)
         ]
@@ -436,10 +568,6 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
               Bundle.main.executableURL != nil else {
             return false
         }
-
-        // Additional check: verify the app has a valid code signature by checking
-        // if we can access security-sensitive APIs (which require valid signature)
-        // If the app is running, it passed iOS's signature validation
         return true
     }
 
@@ -477,22 +605,22 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
         var threats: [[String: Any]] = []
 
         if isJailbroken() {
-            threats.append(["code": "JAILBREAK", "severity": "high", "blocking": true])
+            threats.append(["code": "JAILBREAK_DETECTED", "severity": "high", "blocking": true])
         }
         if isSimulator() {
-            threats.append(["code": "SIMULATOR", "severity": "medium", "blocking": false])
+            threats.append(["code": "SIMULATOR_DETECTED", "severity": "medium", "blocking": false])
         }
         if isDebuggerAttached() {
-            threats.append(["code": "DEBUGGER", "severity": "critical", "blocking": true])
+            threats.append(["code": "DEBUGGER_DETECTED", "severity": "critical", "blocking": true])
         }
         if isHookingDetected() {
-            threats.append(["code": "HOOKING", "severity": "critical", "blocking": true])
+            threats.append(["code": "HOOKING_DETECTED", "severity": "critical", "blocking": true])
         }
         if isProxyEnabled() {
-            threats.append(["code": "PROXY", "severity": "high", "blocking": true])
+            threats.append(["code": "PROXY_DETECTED", "severity": "high", "blocking": true])
         }
         if isVpnActive() {
-            threats.append(["code": "VPN", "severity": "medium", "blocking": false])
+            threats.append(["code": "VPN_DETECTED", "severity": "medium", "blocking": false])
         }
 
         let isSecure = !threats.contains { $0["blocking"] as? Bool == true }
@@ -657,63 +785,38 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             // Only check interfaces that are UP and RUNNING
             guard isUp && isRunning else { continue }
 
-            // CRITICAL: Check utun interfaces with CONSERVATIVE threshold
-            // Based on user feedback: iPhone 11 may have utun1 for system services
-            // REVERTING to >= 2 to avoid false positives
+            // IMPORTANT:
+            // utun interfaces are heavily used by iOS system networking features
+            // (Private Relay, DNS, Network Extension internals). Treating utun as
+            // VPN causes persistent false positives on real devices.
+            //
+            // To keep production behavior stable, we do NOT classify utun alone as VPN.
+            // Detection relies on stricter interface families (ipsec/ppp/tap) below.
             if name.hasPrefix("utun") {
-                let suffix = String(name.dropFirst("utun".count))
-
-                // Ensure the suffix is a valid number
-                guard let interfaceNum = Int(suffix) else { continue }
-
-                let hasIP = hasValidIPAddress(interface: interface)
-                let isSystemIP = isSystemServiceIPRange(interface: interface)
-
                 #if DEBUG
-                NSLog("[VPN Detection] Analyzing \(name): interfaceNum=\(interfaceNum), hasIP=\(hasIP), isSystemIP=\(isSystemIP)")
+                NSLog("[VPN Detection] ⏭️ SKIPPED \(name) - utun ignored to avoid false positives")
                 #endif
-
-                // ULTRA-CONSERVATIVE THRESHOLD: >= 3 (skip utun0, utun1, AND utun2)
-                // Based on iPhone 11 field testing: utun0-utun2 can ALL be system services
-                // - utun0: iCloud Private Relay, system services
-                // - utun1: DNS over HTTPS/TLS, cellular routing
-                // - utun2: Network Extension services, Focus Mode, Low Data Mode
-                // - utun3+: Actual VPN applications (WireGuard, OpenVPN, etc.)
-                // Trade-off: Very low false positives, may miss some edge case VPNs
-                if interfaceNum >= 3 {
-                    // Additional validation: Check if this is a system service IP range
-                    if hasIP && !isSystemIP {
-                        detectedInterfaces.append(name)
-                        let ip = getIPAddressInfo(interface: interface)
-                        // ALWAYS LOG (not just DEBUG) when VPN is detected
-                        NSLog("⚠️ [CRITICAL] VPN DETECTED on \(name) - IP: \(ip) - Threshold: utun3+ with non-system IP")
-                        return true
-                    } else {
-                        #if DEBUG
-                        if hasIP && isSystemIP {
-                            NSLog("[VPN Detection] ⏭️ SKIPPED \(name) - Reason: System service IP range")
-                        } else if !hasIP {
-                            NSLog("[VPN Detection] ⏭️ SKIPPED \(name) - Reason: No valid IP address")
-                        }
-                        #endif
-                    }
-                } else {
-                    #if DEBUG
-                    NSLog("[VPN Detection] ⏭️ SKIPPED \(name) - Reason: interfaceNum < 3 (system service)")
-                    #endif
-                }
+                continue
             }
 
             // Check ipsec interfaces (legacy IKEv2, less common but still used)
             if name.hasPrefix("ipsec") {
-                #if DEBUG
-                NSLog("[VPN Detection] Found ipsec interface: \(name)")
+                let suffix = String(name.dropFirst("ipsec".count))
+                guard let interfaceNum = Int(suffix), interfaceNum >= 1 else {
+                    #if DEBUG
+                    NSLog("[VPN Detection] ipsec interface skipped (index < 1 or invalid)")
+                    #endif
+                    continue
+                }
+
                 let hasIP = hasValidIPAddress(interface: interface)
                 let isSystemIP = isSystemServiceIPRange(interface: interface)
-                NSLog("[VPN Detection] ipsec analysis: hasIP=\(hasIP), isSystemIP=\(isSystemIP)")
+                #if DEBUG
+                NSLog("[VPN Detection] Found ipsec interface: \(name)")
+                NSLog("[VPN Detection] ipsec analysis: index=\(interfaceNum), hasIP=\(hasIP), isSystemIP=\(isSystemIP)")
                 #endif
-                // Apply same IP filtering as utun to avoid false positives
-                if hasValidIPAddress(interface: interface) && !isSystemServiceIPRange(interface: interface) {
+                // Treat ipsec as VPN only when it has a valid non-system IP.
+                if hasIP && !isSystemIP {
                     detectedInterfaces.append(name)
                     let ip = getIPAddressInfo(interface: interface)
                     // ALWAYS LOG (not just DEBUG) when VPN is detected
@@ -721,7 +824,11 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
                     return true
                 } else {
                     #if DEBUG
-                    NSLog("[VPN Detection] ipsec interface skipped (system service IP range)")
+                    if !hasIP {
+                        NSLog("[VPN Detection] ipsec interface skipped (no valid IP)")
+                    } else {
+                        NSLog("[VPN Detection] ipsec interface skipped (system service IP range)")
+                    }
                     #endif
                 }
             }

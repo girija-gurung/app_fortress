@@ -114,6 +114,31 @@ class AppFortress {
     return _platform.isVpnActive();
   }
 
+  /// Check if Android Developer Options are enabled.
+  /// Always false on iOS.
+  static Future<bool> isDeveloperOptionsEnabled() {
+    return _platform.isDeveloperOptionsEnabled();
+  }
+
+  /// Check if Android USB debugging (ADB) is enabled.
+  /// Always false on iOS.
+  static Future<bool> isAdbEnabled() {
+    return _platform.isAdbEnabled();
+  }
+
+  /// Enable screenshot and screen-recording protection.
+  ///
+  /// Android: uses FLAG_SECURE (prevents screenshots/recording).
+  /// iOS: best-effort masking when capture is detected.
+  static Future<bool> enableScreenProtection() {
+    return _platform.enableScreenProtection();
+  }
+
+  /// Disable screenshot and screen-recording protection.
+  static Future<bool> disableScreenProtection() {
+    return _platform.disableScreenProtection();
+  }
+
   /// Quick security check (faster, less comprehensive)
   ///
   /// Checks root, emulator, debugger, hooking, proxy, and VPN
@@ -126,6 +151,8 @@ class AppFortress {
       isHookingDetected(),
       isProxyEnabled(),
       isVpnActive(),
+      isDeveloperOptionsEnabled(),
+      isAdbEnabled(),
     ]);
 
     final threats = <SecurityThreat>[];
@@ -190,6 +217,24 @@ class AppFortress {
       ));
     }
 
+    if (results[6]) {
+      threats.add(SecurityThreat(
+        code: ThreatCodes.developerOptionsEnabled,
+        severity: ThreatSeverity.medium,
+        message: 'Developer options are enabled',
+        isBlocking: _config.blockOnDeveloperOptions,
+      ));
+    }
+
+    if (results[7]) {
+      threats.add(SecurityThreat(
+        code: ThreatCodes.adbEnabled,
+        severity: ThreatSeverity.high,
+        message: 'USB debugging (ADB) is enabled',
+        isBlocking: _config.blockOnAdb,
+      ));
+    }
+
     return SecurityStatus(
       isSecure: !threats.any((t) => t.isBlocking),
       threats: threats,
@@ -210,11 +255,15 @@ class AppFortress {
       // Adjust blocking based on config
       switch (threat.code) {
         case ThreatCodes.rootDetected:
+        case ThreatCodes.jailbreakDetected:
         case 'ROOT':
+        case 'JAILBREAK':
           isBlocking = !_config.allowRootedDevices;
           break;
         case ThreatCodes.emulatorDetected:
+        case ThreatCodes.simulatorDetected:
         case 'EMULATOR':
+        case 'SIMULATOR':
           isBlocking = !_config.allowEmulators;
           break;
         case ThreatCodes.debuggerDetected:
@@ -232,6 +281,12 @@ class AppFortress {
         case ThreatCodes.vpnDetected:
         case 'VPN':
           isBlocking = _config.blockOnVpn;
+          break;
+        case ThreatCodes.developerOptionsEnabled:
+          isBlocking = _config.blockOnDeveloperOptions;
+          break;
+        case ThreatCodes.adbEnabled:
+          isBlocking = _config.blockOnAdb;
           break;
         case ThreatCodes.debugBuild:
         case 'DEBUGGABLE':

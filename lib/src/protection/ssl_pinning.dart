@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
@@ -12,11 +13,18 @@ class CertificatePinConfig {
   /// Map of hostname to SHA-256 pin hashes (Base64 encoded)
   final Map<String, List<String>> pins;
 
+  /// Optional legacy certificate bytes by hostname.
+  ///
+  /// This is a compatibility fallback for integrations that compare full cert
+  /// bytes directly. Prefer SPKI pins in [pins] for rotation-friendly pinning.
+  final Map<String, Uint8List> legacyCertificates;
+
   /// Whether to allow connection if pinning fails (dev only!)
   final bool allowOnFailure;
 
   const CertificatePinConfig({
     required this.pins,
+    this.legacyCertificates = const {},
     this.allowOnFailure = false,
   });
 
@@ -28,173 +36,87 @@ class CertificatePinConfig {
   /// Production config with pins
   factory CertificatePinConfig.production({
     required Map<String, List<String>> pins,
+    Map<String, Uint8List> legacyCertificates = const {},
   }) {
-    return CertificatePinConfig(pins: pins, allowOnFailure: false);
+    return CertificatePinConfig(
+      pins: pins,
+      legacyCertificates: legacyCertificates,
+      allowOnFailure: false,
+    );
+  }
+
+  /// Convenience builder that loads legacy certificate bytes from Flutter assets.
+  ///
+  /// This mirrors paynow-style bootstrap integration where SPKI pins are primary
+  /// and certificate bytes are a compatibility fallback.
+  static Future<CertificatePinConfig> fromAssetCertificates({
+    required Map<String, List<String>> pins,
+    required Map<String, String> certificateAssetPaths,
+    bool allowOnFailure = false,
+  }) async {
+    final loaded = <String, Uint8List>{};
+    for (final entry in certificateAssetPaths.entries) {
+      try {
+        final data = await rootBundle.load(entry.value);
+        loaded[entry.key] = data.buffer.asUint8List();
+      } catch (e) {
+        developer.log(
+          'Failed loading certificate asset for ${entry.key}: ${entry.value} ($e)',
+          name: 'SSLPinning',
+          level: 1000,
+        );
+      }
+    }
+
+    return CertificatePinConfig(
+      pins: pins,
+      legacyCertificates: loaded,
+      allowOnFailure: allowOnFailure,
+    );
   }
 }
 
 /// HTTP client with certificate pinning
 class PinnedHttpClient {
   final CertificatePinConfig _config;
+  late final _PinnedCertificateValidator _validator;
   late final HttpClient _httpClient;
   late final http.Client _client;
 
   PinnedHttpClient({required CertificatePinConfig config}) : _config = config {
-    _httpClient = HttpClient()..badCertificateCallback = _validateCertificate;
+    _validator = _PinnedCertificateValidator(_config);
+    _httpClient = HttpClient()
+      ..badCertificateCallback = _validator.validateCertificate;
     _client = IOClient(_httpClient);
   }
 
   /// Get the pinned HTTP client
   http.Client get client => _client;
 
-  bool _validateCertificate(X509Certificate cert, String host, int port) {
-    final hostPins = _config.pins[host];
-
-    // If no pins configured for this host, allow or deny based on config
-    if (hostPins == null || hostPins.isEmpty) {
-      if (_config.allowOnFailure) {
-        _logWarning('No pins configured for host: $host (allowing due to dev mode)');
-        return true;
-      } else {
-        _logError('No pins configured for host: $host (blocking)');
-        return false;
-      }
-    }
-
-    try {
-      // Extract Subject Public Key Info (SPKI) from certificate
-      final spki = _extractSubjectPublicKeyInfo(cert.der);
-
-      if (spki == null) {
-        _logError('Failed to extract SPKI from certificate for host: $host');
-        return _config.allowOnFailure;
-      }
-
-      // Compute SHA-256 hash of SPKI
-      final digest = sha256.convert(spki);
-      final publicKeyHash = base64.encode(digest.bytes);
-
-      // Check if the hash matches any of the configured pins
-      final isValid = hostPins.contains(publicKeyHash);
-
-      if (isValid) {
-        _logInfo('Certificate pin validated successfully for host: $host');
-        return true;
-      } else {
-        _logError(
-          'Certificate pin validation FAILED for host: $host\n'
-          'Expected one of: ${hostPins.join(", ")}\n'
-          'Got: $publicKeyHash'
-        );
-
-        if (_config.allowOnFailure) {
-          _logWarning('Allowing connection despite pin mismatch (dev mode)');
-          return true;
-        }
-        return false;
-      }
-    } catch (e, stackTrace) {
-      _logError('Error validating certificate for host: $host - $e\n$stackTrace');
-      return _config.allowOnFailure;
-    }
-  }
-
-  /// Extract Subject Public Key Info (SPKI) from DER-encoded certificate
-  ///
-  /// The SPKI is the TBSCertificate.subjectPublicKeyInfo field in X.509 certificates
-  /// This is what should be pinned according to RFC 7469
-  Uint8List? _extractSubjectPublicKeyInfo(Uint8List derCert) {
-    try {
-      // Parse DER certificate structure
-      // X.509 Certificate is: SEQUENCE { tbsCertificate, signatureAlgorithm, signature }
-      // We need to extract the subjectPublicKeyInfo from tbsCertificate
-
-      final parser = _DerParser(derCert);
-
-      // Parse outer SEQUENCE (Certificate)
-      if (!parser.readSequence()) return null;
-
-      // Parse TBSCertificate SEQUENCE
-      if (!parser.readSequence()) return null;
-
-      // TBSCertificate structure:
-      // - version [0] EXPLICIT (optional)
-      // - serialNumber
-      // - signature (algorithm)
-      // - issuer
-      // - validity
-      // - subject
-      // - subjectPublicKeyInfo <- This is what we want
-
-      // Skip version if present (context tag [0])
-      if (parser.peekTag() == 0xa0) {
-        parser.skipElement();
-      }
-
-      // Skip serialNumber (INTEGER)
-      parser.skipElement();
-
-      // Skip signature algorithm (SEQUENCE)
-      parser.skipElement();
-
-      // Skip issuer (SEQUENCE)
-      parser.skipElement();
-
-      // Skip validity (SEQUENCE)
-      parser.skipElement();
-
-      // Skip subject (SEQUENCE)
-      parser.skipElement();
-
-      // Now we're at subjectPublicKeyInfo (SEQUENCE)
-      final spkiStart = parser.position;
-      if (!parser.readSequence()) return null;
-      final spkiEnd = parser.position;
-
-      // Extract the SPKI bytes (including the SEQUENCE tag and length)
-      return derCert.sublist(spkiStart, spkiEnd);
-    } catch (e) {
-      _logError('DER parsing error: $e');
-      return null;
-    }
-  }
-
-  void _logInfo(String message) {
-    // Only log in debug mode to avoid leaking info in production
-    assert(() {
-      developer.log(
-        message,
-        name: 'SSLPinning',
-        level: 800, // INFO level
-      );
-      return true;
-    }());
-  }
-
-  void _logWarning(String message) {
-    assert(() {
-      developer.log(
-        message,
-        name: 'SSLPinning',
-        level: 900, // WARNING level
-      );
-      return true;
-    }());
-  }
-
-  void _logError(String message) {
-    // Always log errors, even in production, for security auditing
-    developer.log(
-      message,
-      name: 'SSLPinning',
-      level: 1000, // ERROR level
-    );
-  }
-
   /// Close the client
   void close() {
     _client.close();
     _httpClient.close();
+  }
+}
+
+/// Global HttpOverrides implementation for SSL pinning.
+///
+/// Projects can set:
+/// `HttpOverrides.global = PinnedHttpOverrides(config: config);`
+class PinnedHttpOverrides extends HttpOverrides {
+  final CertificatePinConfig _config;
+  late final _PinnedCertificateValidator _validator;
+
+  PinnedHttpOverrides({required CertificatePinConfig config}) : _config = config {
+    _validator = _PinnedCertificateValidator(_config);
+  }
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context);
+    client.badCertificateCallback = _validator.validateCertificate;
+    return client;
   }
 }
 
@@ -397,5 +319,133 @@ class _DerParser {
     }
 
     return length;
+  }
+}
+
+class _PinnedCertificateValidator {
+  final CertificatePinConfig _config;
+
+  _PinnedCertificateValidator(this._config);
+
+  bool validateCertificate(X509Certificate cert, String host, int port) {
+    final normalizedHost = host.toLowerCase().trim();
+    final hostPins = _config.pins[normalizedHost] ?? _config.pins[host];
+    final pins = hostPins ?? const <String>[];
+    final legacyCert =
+        _config.legacyCertificates[normalizedHost] ??
+        _config.legacyCertificates[host];
+
+    if ((hostPins == null || hostPins.isEmpty) && legacyCert == null) {
+      if (_config.allowOnFailure) {
+        _logWarning('No pins configured for host: $host (allowing due to dev mode)');
+        return true;
+      } else {
+        _logError('No pins configured for host: $host (blocking)');
+        return false;
+      }
+    }
+
+    try {
+      final spki = _extractSubjectPublicKeyInfo(cert.der);
+      if (spki != null) {
+        final digest = sha256.convert(spki);
+        final publicKeyHash = base64.encode(digest.bytes);
+        if (pins.contains(publicKeyHash)) {
+          _logInfo('Certificate SPKI pin validated successfully for host: $host');
+          return true;
+        }
+      } else {
+        _logWarning(
+          'Failed to extract SPKI from certificate for host: $host; '
+          'trying certificate hash fallback',
+        );
+      }
+
+      final certHash = _extractCertificateHash(cert.der);
+      if (certHash != null && pins.contains(certHash)) {
+        _logInfo('Certificate hash pin validated successfully for host: $host');
+        return true;
+      }
+
+      if (legacyCert != null && _validateCertificateBytes(cert.der, legacyCert)) {
+        _logInfo('Legacy certificate bytes validated successfully for host: $host');
+        return true;
+      }
+
+      _logError(
+        'Certificate pin validation FAILED for host: $host\n'
+        'Expected one of: ${pins.join(", ")}\n'
+        'Got neither matching SPKI pin, certificate hash pin, nor legacy cert bytes',
+      );
+
+      if (_config.allowOnFailure) {
+        _logWarning('Allowing connection despite pin mismatch (dev mode)');
+        return true;
+      }
+      return false;
+    } catch (e, stackTrace) {
+      _logError('Error validating certificate for host: $host - $e\n$stackTrace');
+      return _config.allowOnFailure;
+    }
+  }
+
+  Uint8List? _extractSubjectPublicKeyInfo(Uint8List derCert) {
+    try {
+      final parser = _DerParser(derCert);
+      if (!parser.readSequence()) return null;
+      if (!parser.readSequence()) return null;
+
+      if (parser.peekTag() == 0xa0) {
+        parser.skipElement();
+      }
+      parser.skipElement();
+      parser.skipElement();
+      parser.skipElement();
+      parser.skipElement();
+      parser.skipElement();
+
+      final spkiStart = parser.position;
+      if (!parser.readSequence()) return null;
+      final spkiEnd = parser.position;
+      return derCert.sublist(spkiStart, spkiEnd);
+    } catch (e) {
+      _logError('DER parsing error: $e');
+      return null;
+    }
+  }
+
+  String? _extractCertificateHash(Uint8List derCert) {
+    try {
+      final digest = sha256.convert(derCert);
+      return base64.encode(digest.bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _validateCertificateBytes(Uint8List certBytes, Uint8List expected) {
+    if (certBytes.length != expected.length) return false;
+    for (var i = 0; i < certBytes.length; i++) {
+      if (certBytes[i] != expected[i]) return false;
+    }
+    return true;
+  }
+
+  void _logInfo(String message) {
+    assert(() {
+      developer.log(message, name: 'SSLPinning', level: 800);
+      return true;
+    }());
+  }
+
+  void _logWarning(String message) {
+    assert(() {
+      developer.log(message, name: 'SSLPinning', level: 900);
+      return true;
+    }());
+  }
+
+  void _logError(String message) {
+    developer.log(message, name: 'SSLPinning', level: 1000);
   }
 }

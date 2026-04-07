@@ -27,6 +27,12 @@ class SecurityConfig {
   /// Block app if VPN is active
   final bool blockOnVpn;
 
+  /// Block app if Android Developer Options are enabled
+  final bool blockOnDeveloperOptions;
+
+  /// Block app if Android USB debugging (ADB) is enabled
+  final bool blockOnAdb;
+
   const SecurityConfig({
     this.expectedSignatures = const [],
     this.allowRootedDevices = false,
@@ -36,6 +42,8 @@ class SecurityConfig {
     this.blockOnDebugger = true,
     this.blockOnProxy = true,
     this.blockOnVpn = false,
+    this.blockOnDeveloperOptions = false,
+    this.blockOnAdb = false,
   });
 
   /// Development configuration - permissive for testing
@@ -50,6 +58,8 @@ class SecurityConfig {
           blockOnDebugger: false,
           blockOnProxy: false,
           blockOnVpn: false,
+          blockOnDeveloperOptions: false,
+          blockOnAdb: false,
         );
   }
 
@@ -59,6 +69,8 @@ class SecurityConfig {
     required List<String> expectedSignatures,
     bool blockOnProxy = true,
     bool blockOnVpn = false,
+    bool blockOnDeveloperOptions = false,
+    bool blockOnAdb = false,
   }) {
     return SecurityConfig(
       expectedSignatures: expectedSignatures,
@@ -69,6 +81,64 @@ class SecurityConfig {
       blockOnDebugger: true, // Block debugger attachment
       blockOnProxy: blockOnProxy, // Block proxy/MITM tools
       blockOnVpn: blockOnVpn, // Optional: block VPN
+      blockOnDeveloperOptions: blockOnDeveloperOptions,
+      blockOnAdb: blockOnAdb,
+    );
+  }
+
+  /// Banking/fintech preset - maximum hardening.
+  ///
+  /// Recommended for payment, wallet, and high-risk transaction flows.
+  factory SecurityConfig.banking({
+    required List<String> expectedSignatures,
+  }) {
+    return SecurityConfig(
+      expectedSignatures: expectedSignatures,
+      allowRootedDevices: false,
+      allowEmulators: false,
+      allowDebugMode: false,
+      blockOnHooking: true,
+      blockOnDebugger: true,
+      blockOnProxy: true,
+      blockOnVpn: false,
+      blockOnDeveloperOptions: false,
+      blockOnAdb: true,
+    );
+  }
+
+  /// Consumer preset - balanced security with minimal user friction.
+  factory SecurityConfig.consumer({
+    required List<String> expectedSignatures,
+  }) {
+    return SecurityConfig(
+      expectedSignatures: expectedSignatures,
+      allowRootedDevices: false,
+      allowEmulators: true,
+      allowDebugMode: false,
+      blockOnHooking: true,
+      blockOnDebugger: true,
+      blockOnProxy: false,
+      blockOnVpn: false,
+      blockOnDeveloperOptions: false,
+      blockOnAdb: false,
+    );
+  }
+
+  /// Enterprise preset - strict controls suited for managed device fleets.
+  factory SecurityConfig.enterprise({
+    required List<String> expectedSignatures,
+  }) {
+    return SecurityConfig(
+      expectedSignatures: expectedSignatures,
+      allowRootedDevices: false,
+      allowEmulators: false,
+      allowDebugMode: false,
+      blockOnHooking: true,
+      blockOnDebugger: true,
+      blockOnProxy: true,
+      blockOnVpn: true,
+      blockOnDeveloperOptions: false,
+      blockOnAdb: true,
     );
   }
 
@@ -81,6 +151,8 @@ class SecurityConfig {
     bool? blockOnDebugger,
     bool? blockOnProxy,
     bool? blockOnVpn,
+    bool? blockOnDeveloperOptions,
+    bool? blockOnAdb,
   }) {
     return SecurityConfig(
       expectedSignatures: expectedSignatures ?? this.expectedSignatures,
@@ -91,6 +163,9 @@ class SecurityConfig {
       blockOnDebugger: blockOnDebugger ?? this.blockOnDebugger,
       blockOnProxy: blockOnProxy ?? this.blockOnProxy,
       blockOnVpn: blockOnVpn ?? this.blockOnVpn,
+      blockOnDeveloperOptions:
+          blockOnDeveloperOptions ?? this.blockOnDeveloperOptions,
+      blockOnAdb: blockOnAdb ?? this.blockOnAdb,
     );
   }
 
@@ -103,6 +178,8 @@ class SecurityConfig {
         'blockOnHooking: $blockOnHooking, '
         'blockOnDebugger: $blockOnDebugger, '
         'blockOnProxy: $blockOnProxy, '
-        'blockOnVpn: $blockOnVpn)';
+        'blockOnVpn: $blockOnVpn, '
+        'blockOnDeveloperOptions: $blockOnDeveloperOptions, '
+        'blockOnAdb: $blockOnAdb)';
   }
 }
