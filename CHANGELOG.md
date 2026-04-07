@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.0.4
+
+* Added screenshot and screen-recording protection APIs:
+  * `AppFortress.enableScreenProtection()`
+  * `AppFortress.disableScreenProtection()`
+  * `ScreenProtectionScope` widget for page-level protection.
+* Added Android developer-mode signals:
+  * `isDeveloperOptionsEnabled`
+  * `isAdbEnabled`
+  * New threat codes: `DEVELOPER_OPTIONS_ENABLED`, `ADB_ENABLED`.
+* Added configurable blocking controls:
+  * `blockOnDeveloperOptions`
+  * `blockOnAdb`.
+* Added policy presets for easier production hardening:
+  * `SecurityConfig.banking(...)`
+  * `SecurityConfig.consumer(...)`
+  * `SecurityConfig.enterprise(...)`.
+* Improved Android emulator/debugger reliability and reduced real-device false positives.
+* Improved iOS VPN detection behavior to reduce false positives on real devices.
+* Normalized cross-platform threat code handling and improved full-check consistency.
+* Updated iOS signature behavior:
+  * `verifySignature` now returns explicit `UNSUPPORTED` when expected signatures are provided, enforcing App Attest + server-side verification flow.
+* Extended SSL pinning capabilities:
+  * Added `PinnedHttpOverrides` for global `HttpOverrides` integration.
+  * Added `CertificatePinConfig.fromAssetCertificates(...)` convenience helper.
+  * Added compatibility fallbacks (SPKI primary, cert-hash fallback, legacy cert-bytes fallback).
+* Updated README and example app for new APIs and improved status UX.
+
 ## 1.0.3
 * Android package issue
 
