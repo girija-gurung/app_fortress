@@ -163,38 +163,83 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// Raw signals shown in the checklist (independent of [SecurityConfig] blocking).
+  bool get _dashboardShowsAnyDetection {
+    final d = _deviceInfo;
+    if (d == null) return false;
+    return d.isRooted ||
+        d.isEmulator ||
+        d.isDebuggerAttached ||
+        d.isHookingDetected ||
+        d.isDebuggable ||
+        d.isProxyEnabled ||
+        d.isVpnActive;
+  }
+
   Widget _buildStatusCard() {
-    final isSecure = _status?.isSecure ?? false;
+    final gateOpen = _status?.isSecure ?? false;
+    final anyDetection = _dashboardShowsAnyDetection;
+    // In development config, blocking flags are off but the checklist still shows
+    // emulator/debugger/debug build — avoid implying "no issues" when rows are orange.
+    final needsAttention = gateOpen && anyDetection;
+
+    final Color cardTint;
+    final Color iconColor;
+    final IconData icon;
+    final String title;
+    final String subtitle;
+
+    if (!gateOpen) {
+      cardTint = Colors.red[50]!;
+      iconColor = Colors.red;
+      icon = Icons.gpp_bad;
+      title = 'THREATS DETECTED';
+      subtitle =
+          '${_status?.threats.where((t) => t.isBlocking).length ?? _status?.threats.length ?? 0} blocking issue(s)';
+    } else if (needsAttention) {
+      cardTint = Colors.orange[50]!;
+      iconColor = Colors.orange[800]!;
+      icon = Icons.info_outline;
+      title = 'ATTENTION';
+      subtitle = kDebugMode
+          ? 'Non-blocking detections (development config). Use a release build for strict gating.'
+          : 'Security signals detected; review the checklist below.';
+    } else {
+      cardTint = Colors.green[50]!;
+      iconColor = Colors.green;
+      icon = Icons.verified_user;
+      title = 'SECURE';
+      subtitle = 'No security issues found';
+    }
+
     return Card(
-      color: isSecure ? Colors.green[50] : Colors.red[50],
+      color: cardTint,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Row(
           children: [
-            Icon(
-              isSecure ? Icons.verified_user : Icons.gpp_bad,
-              size: 48,
-              color: isSecure ? Colors.green : Colors.red,
-            ),
+            Icon(icon, size: 48, color: iconColor),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isSecure ? 'SECURE' : 'THREATS DETECTED',
+                    title,
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: isSecure ? Colors.green[800] : Colors.red[800],
+                      color: iconColor,
                     ),
                   ),
                   Text(
-                    isSecure
-                        ? 'No security issues found'
-                        : '${_status?.threats.length ?? 0} issue(s) detected',
+                    subtitle,
                     style: TextStyle(
-                      color: isSecure ? Colors.green[600] : Colors.red[600],
+                      color: gateOpen && !needsAttention
+                          ? Colors.green[600]
+                          : !gateOpen
+                              ? Colors.red[600]
+                              : Colors.orange[900],
                     ),
                   ),
                 ],

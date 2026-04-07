@@ -88,9 +88,18 @@ class EmulatorDetector(
         }
 
         // === Native Checks (4 points) ===
-        if (nativeCheck()) {
+        // JNI file/property heuristics can false-positive on some retail ARM devices.
+        // Only count native when we do not look like a normal ARM handset (AVD / x86
+        // images still fail the retail profile via ABI, product, or fingerprint).
+        val nativePositive = nativeCheck()
+        if (nativePositive && !appearsToBeRetailArmHandset()) {
             score += 4
             Log.d(TAG, "✓ Native emulator check positive (+4 points)")
+        } else if (nativePositive) {
+            Log.d(
+                TAG,
+                "Native emulator heuristics fired but skipped (retail ARM handset profile)"
+            )
         }
 
         val isEmulator = score >= MIN_SCORE_THRESHOLD
@@ -131,14 +140,51 @@ class EmulatorDetector(
         }
     }
 
-    private fun checkUnknownManufacturer(): Boolean {
-        val manufacturers = listOf(
-            Build.MANUFACTURER,
-            getSystemProperty("ro.product.manufacturer"),
-            getSystemProperty("ro.product.product.manufacturer"),
-            getSystemProperty("ro.product.vendor.manufacturer")
+    /**
+     * True when Build / ABI strongly suggest a shipped ARM phone, not an SDK AVD image.
+     * Used to avoid counting native-only positives that mis-fire on OEM firmware.
+     */
+    private fun appearsToBeRetailArmHandset(): Boolean {
+        if (checkGenericProduct() || checkGoldfishHardware()) {
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            val abis = Build.SUPPORTED_ABIS
+            if (abis.isEmpty()) return false
+            val allArm = abis.all { it.contains("arm", ignoreCase = true) }
+            if (!allArm) return false
+        }
+        val fp = Build.FINGERPRINT.lowercase()
+        val suspiciousFingerprintTokens = listOf(
+            "generic",
+            "emu",
+            "qemu",
+            "vbox",
+            "sdk_gphone",
+            "google_sdk",
+            "gphone64",
+            "gphone",
+            "simulator"
         )
-        return manufacturers.any { it?.lowercase() == "unknown" }
+        if (suspiciousFingerprintTokens.any { fp.contains(it) }) {
+            return false
+        }
+        return true
+    }
+
+    private fun checkUnknownManufacturer(): Boolean {
+        fun isUnknownManufacturerValue(s: String?) =
+            s.isNullOrBlank() || s.equals("unknown", ignoreCase = true)
+
+        // Only treat "unknown" as suspicious when the primary identifiers are unknown.
+        // ro.product.product.manufacturer / ro.product.vendor.manufacturer are often
+        // literally "unknown" on real OEM devices (e.g. Xiaomi/HyperOS) while
+        // Build.MANUFACTURER is correct — using .any() across all four caused false positives.
+        if (!isUnknownManufacturerValue(Build.MANUFACTURER)) {
+            return false
+        }
+        val productManufacturer = getSystemProperty("ro.product.manufacturer")
+        return isUnknownManufacturerValue(productManufacturer)
     }
 
     private fun checkCpuAbi(): Int {
