@@ -196,7 +196,13 @@ void _applyPinning(
 ) {
   client.findProxy = (_) => 'DIRECT';
   client.connectionFactory = (uri, proxyHost, proxyPort) async {
-    if (!uri.isScheme('https')) {
+    final isHttps = uri.isScheme('https');
+    // WebSocket.connect passes port 0 for ws:// and wss:// URLs without a port.
+    final port = uri.port != 0
+        ? uri.port
+        : (isHttps ? HttpClient.defaultHttpsPort : HttpClient.defaultHttpPort);
+
+    if (!isHttps) {
       if (validator.blockPlainHttp) {
         throw HandshakeException('HTTPS is required (host: ${uri.host})');
       }
@@ -207,7 +213,7 @@ void _applyPinning(
           'Certificate pinning requires HTTPS (host: ${uri.host})',
         );
       }
-      return Socket.startConnect(proxyHost ?? uri.host, proxyPort ?? uri.port);
+      return Socket.startConnect(proxyHost ?? uri.host, proxyPort ?? port);
     }
 
     final requiresCheck = validator.requiresCheck(uri.host);
@@ -224,7 +230,7 @@ void _applyPinning(
 
     final task = await SecureSocket.startConnect(
       uri.host,
-      uri.port,
+      port,
       context: context,
     );
     if (!requiresCheck) return task;
@@ -240,7 +246,7 @@ void _applyPinning(
       task.cancel();
       throw SocketException(
         'HTTP connection timed out after $timeout, '
-        'host: ${uri.host}, port: ${uri.port}',
+        'host: ${uri.host}, port: $port',
       );
     }
 

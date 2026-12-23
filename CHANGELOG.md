@@ -6,6 +6,7 @@
 * **Security:** fixed SPKI hashing, which covered only the key's 4-byte header, so unrelated keys shared the same pin. Pins now match OpenSSL.
 * **Security:** a matching pin or `allowOnFailure` no longer accepts an untrusted, expired or wrong-host certificate. `allowOnFailure` is ignored in release builds.
 * **Security:** plain HTTP to a pinned host is now rejected, including through a redirect. With `blockUnpinnedHosts` it is rejected for every host.
+* Fixed `ws://` and `wss://` URLs without a port failing to connect with `PinnedHttpOverrides`.
 * Fixed Android release builds failing because `consumer-rules.pro` was missing.
 * Added `blockUnpinnedHosts` to reject hosts with no pins. By default they get normal TLS validation.
 * Added `blockPlainHttp` to reject plain HTTP to every host while still allowing HTTPS to unpinned hosts.

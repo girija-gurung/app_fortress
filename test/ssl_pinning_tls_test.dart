@@ -386,6 +386,47 @@ void main() {
       await expectRejected(getWith(client, await serve('good')));
     });
 
+    // WebSocket.connect passes port 0 for ws:// and wss:// URLs without a port.
+    group('port 0 means the default port', () {
+      Uri withoutPort(String scheme) =>
+          Uri(scheme: scheme, host: 'localhost', port: 0, path: '/');
+
+      test('80 for HTTP', () async {
+        int? connectedPort;
+        await IOOverrides.runZoned(
+          () => expectLater(
+            getWith(
+              newClient(const CertificatePinConfig(pins: {})),
+              withoutPort('http'),
+            ),
+            throwsA(isA<SocketException>()),
+          ),
+          socketStartConnect: (host, port, {sourceAddress, sourcePort = 0}) {
+            connectedPort = port;
+            throw const SocketException('stopped by the test');
+          },
+        );
+        expect(connectedPort, 80);
+      });
+
+      test('443 for HTTPS', () async {
+        // 192.0.2.1 is reserved for documentation and never answers, so the
+        // connection times out with an error that names the port.
+        final client = newClient(pinTo([goodPin], host: '192.0.2.1'))
+          ..connectionTimeout = const Duration(milliseconds: 200);
+        await expectLater(
+          getWith(client, withoutPort('https').replace(host: '192.0.2.1')),
+          throwsA(
+            isA<SocketException>().having(
+              (e) => e.message,
+              'message',
+              contains('port: 443'),
+            ),
+          ),
+        );
+      });
+    });
+
     test('applies connectionTimeout to the handshake', () async {
       final silent = await ServerSocket.bind('localhost', 0);
       addTearDown(silent.close);
