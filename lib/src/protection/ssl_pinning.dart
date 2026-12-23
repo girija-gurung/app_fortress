@@ -39,15 +39,21 @@ class CertificatePinConfig {
   /// Whether to reject connections to hosts that are not configured here.
   ///
   /// When false (the default), HTTPS to those hosts gets normal TLS validation
-  /// only, and plain HTTP is allowed. Plain HTTP to a pinned host is always
-  /// rejected, unless [allowOnFailure] applies.
+  /// only, and plain HTTP is allowed unless [blockPlainHttp] is set. Plain HTTP
+  /// to a pinned host is always rejected, unless [allowOnFailure] applies.
   final bool blockUnpinnedHosts;
+
+  /// Whether to reject plain HTTP to every host, pinned or not.
+  ///
+  /// HTTPS to unpinned hosts still works. Applies even with [allowOnFailure].
+  final bool blockPlainHttp;
 
   const CertificatePinConfig({
     required this.pins,
     this.legacyCertificates = const {},
     this.allowOnFailure = false,
     this.blockUnpinnedHosts = false,
+    this.blockPlainHttp = false,
   });
 
   /// Development config - no pinning, normal TLS validation only
@@ -60,12 +66,14 @@ class CertificatePinConfig {
     required Map<String, List<String>> pins,
     Map<String, Uint8List> legacyCertificates = const {},
     bool blockUnpinnedHosts = false,
+    bool blockPlainHttp = false,
   }) {
     return CertificatePinConfig(
       pins: pins,
       legacyCertificates: legacyCertificates,
       allowOnFailure: false,
       blockUnpinnedHosts: blockUnpinnedHosts,
+      blockPlainHttp: blockPlainHttp,
     );
   }
 
@@ -81,6 +89,7 @@ class CertificatePinConfig {
     required Map<String, String> certificateAssetPaths,
     bool allowOnFailure = false,
     bool blockUnpinnedHosts = false,
+    bool blockPlainHttp = false,
   }) async {
     final loaded = <String, Uint8List>{};
     for (final entry in certificateAssetPaths.entries) {
@@ -106,6 +115,7 @@ class CertificatePinConfig {
       legacyCertificates: loaded,
       allowOnFailure: allowOnFailure,
       blockUnpinnedHosts: blockUnpinnedHosts,
+      blockPlainHttp: blockPlainHttp,
     );
   }
 }
@@ -187,6 +197,9 @@ void _applyPinning(
   client.findProxy = (_) => 'DIRECT';
   client.connectionFactory = (uri, proxyHost, proxyPort) async {
     if (!uri.isScheme('https')) {
+      if (validator.blockPlainHttp) {
+        throw HandshakeException('HTTPS is required (host: ${uri.host})');
+      }
       // There is no certificate to check, so this counts as a pin failure.
       if (validator.requiresCheck(uri.host) &&
           !validator.isAllowed(null, uri.host)) {
@@ -427,6 +440,7 @@ class _DerParser {
 class _PinnedCertificateValidator {
   final bool _allowOnFailure;
   final bool _blockUnpinnedHosts;
+  final bool blockPlainHttp;
   final Map<String, Set<String>> _pins = {};
   final Map<String, Uint8List> _legacyCertificates = {};
   final PinMismatchCallback? _onPinMismatch;
@@ -435,7 +449,8 @@ class _PinnedCertificateValidator {
   _PinnedCertificateValidator(CertificatePinConfig config,
       [this._onPinMismatch])
       : _allowOnFailure = config.allowOnFailure && !kReleaseMode,
-        _blockUnpinnedHosts = config.blockUnpinnedHosts {
+        _blockUnpinnedHosts = config.blockUnpinnedHosts,
+        blockPlainHttp = config.blockPlainHttp {
     config.pins.forEach((host, pins) {
       _pins
           .putIfAbsent(_normalizeHost(host), () => {})

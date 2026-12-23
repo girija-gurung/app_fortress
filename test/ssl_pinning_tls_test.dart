@@ -193,6 +193,36 @@ void main() {
       );
     });
 
+    group('with blockPlainHttp', () {
+      final config = CertificatePinConfig.production(
+        pins: const {
+          'api.example.com': [goodPin],
+        },
+        blockPlainHttp: true,
+      );
+
+      test('is rejected for an unpinned host', () async {
+        await expectRejected(get(await servePlain(), config));
+      });
+
+      test('is rejected even with allowOnFailure', () async {
+        await expectRejected(
+          get(
+            await servePlain(),
+            const CertificatePinConfig(
+              pins: {},
+              allowOnFailure: true,
+              blockPlainHttp: true,
+            ),
+          ),
+        );
+      });
+
+      test('HTTPS to an unpinned host still works', () async {
+        expect(await get(await serve('good'), config), 200);
+      });
+    });
+
     test('is allowed for a pinned host with allowOnFailure', () async {
       const config = CertificatePinConfig(
         pins: {

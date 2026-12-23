@@ -8,6 +8,7 @@
 * **Security:** plain HTTP to a pinned host is now rejected, including through a redirect. With `blockUnpinnedHosts` it is rejected for every host.
 * Fixed Android release builds failing because `consumer-rules.pro` was missing.
 * Added `blockUnpinnedHosts` to reject hosts with no pins. By default they get normal TLS validation.
+* Added `blockPlainHttp` to reject plain HTTP to every host while still allowing HTTPS to unpinned hosts.
 * Added an optional `onPinMismatch` callback to `PinnedHttpOverrides` for reporting blocked hosts.
 * Added a `context` parameter to `PinnedHttpClient` for private CAs and self-signed certificates.
 * Legacy certificates can now be PEM as well as DER, and PEM files with Windows line endings are supported.

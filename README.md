@@ -283,7 +283,8 @@ How pinning behaves:
 - Hosts you don't list get normal TLS validation. Set `blockUnpinnedHosts: true`
   to reject them instead. Hostnames are exact; wildcards are not supported.
 - Plain `http://` to a pinned host is rejected, including through a redirect.
-  With `blockUnpinnedHosts: true` it is rejected for every host.
+  With `blockUnpinnedHosts: true` or `blockPlainHttp: true` it is rejected for
+  every host; `blockPlainHttp` still allows HTTPS to hosts you don't list.
 - `HttpOverrides.global` applies only to the isolate that sets it. Set it again
   in every background isolate, or use `PinnedHttpClient` there.
 - Connections are direct. If your app sets its own proxy on the client,
