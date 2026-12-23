@@ -266,6 +266,22 @@ Or install globally for all `dart:io` HTTP clients:
 HttpOverrides.global = PinnedHttpOverrides(config: pinConfig);
 ```
 
+How pinning behaves:
+- Pins are checked after the TLS handshake and before any request is sent, on
+  top of normal validation. The certificate must also be trusted, unexpired and
+  issued for the right hostname.
+- For a private CA or self-signed certificate, pass a `SecurityContext` that
+  trusts it: `PinnedHttpClient(config: pinConfig, context: context)`.
+- Hosts you don't list get normal TLS validation. Set `blockUnpinnedHosts: true`
+  to reject them instead. Hostnames are exact; wildcards are not supported.
+- Connections are direct. If your app sets its own proxy on the client,
+  connections to pinned hosts are refused.
+- `allowOnFailure` is ignored in release builds and never accepts a certificate
+  that fails normal validation.
+- Only HTTPS traffic from `dart:io` clients is covered, not plain HTTP, WebViews
+  or native SDKs.
+- Always include a backup pin, or a key change will lock out installed apps.
+
 ### Configuration Options Reference
 
 | Option | Type | Default | Description |

@@ -1,0 +1,259 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:app_fortress/src/protection/ssl_pinning.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Computed with OpenSSL (see the command on CertificatePinGenerator), so these
+// tests don't depend on the package's own hashing.
+const goodPin = 'a4oFETwZOCHQKKDiN+OwVGlDsxN9yI7CW95TunNO+Zo=';
+const otherPin = 'UGbb71k0evsoWqO8fSXWyb/jUHGmkqYTebGW0IpWdzQ=';
+const goodCertificateHash = '7fuUUBVd6K79AW/nGLsy4egTGrV1JOXv33Oc0Zntpxg=';
+
+/// Real TLS connections to local servers. The test CA stands in for a public
+/// CA, so its certificates pass normal validation.
+void main() {
+  final servers = <HttpServer>[];
+  var requests = 0;
+
+  setUp(() => requests = 0);
+  tearDown(() async {
+    for (final server in servers) {
+      await server.close(force: true);
+    }
+    servers.clear();
+  });
+
+  Future<Uri> serve(String certificate, {String key = 'good'}) async {
+    final server = await HttpServer.bindSecure(
+      'localhost',
+      0,
+      SecurityContext()
+        ..useCertificateChain('test/certs/$certificate.pem')
+        ..usePrivateKey('test/certs/$key.key'),
+    );
+    servers.add(server);
+    server.listen(
+      (request) {
+        requests++;
+        request.response.write('ok');
+        request.response.close();
+      },
+      onError: (_) {}, // Handshakes the client rejected
+    );
+    return Uri.parse('https://localhost:${server.port}/');
+  }
+
+  SecurityContext trusted() => SecurityContext()
+    ..setTrustedCertificates('test/certs/ca.pem');
+
+  Future<int> get(Uri url, CertificatePinConfig config) async {
+    final pinned = PinnedHttpClient(config: config, context: trusted());
+    try {
+      return (await pinned.client.get(url)).statusCode;
+    } finally {
+      pinned.close();
+    }
+  }
+
+  CertificatePinConfig pinTo(List<String> pins, {String host = 'localhost'}) =>
+      CertificatePinConfig.production(pins: {host: pins});
+
+  Future<void> expectRejected(Future<int> response) async {
+    await expectLater(response, throwsA(isA<HandshakeException>()));
+    expect(requests, 0, reason: 'no request may reach a rejected server');
+  }
+
+  group('pinned host', () {
+    test('accepts the pinned key', () async {
+      expect(await get(await serve('good'), pinTo([goodPin])), 200);
+    });
+
+    test('accepts a match on a backup pin', () async {
+      expect(await get(await serve('good'), pinTo([otherPin, goodPin])), 200);
+    });
+
+    test('accepts a full certificate hash', () async {
+      expect(
+        await get(await serve('good'), pinTo([goodCertificateHash])),
+        200,
+      );
+    });
+
+    test('matches the configured hostname case-insensitively', () async {
+      final config = pinTo([goodPin], host: 'LocalHost');
+      await expectRejected(
+        get(await serve('other_key', key: 'other'), config),
+      );
+      expect(await get(await serve('good'), config), 200);
+    });
+
+    test('rejects a CA-trusted certificate with another key', () async {
+      await expectRejected(
+        get(await serve('other_key', key: 'other'), pinTo([goodPin])),
+      );
+    });
+
+    test('rejects every server when no usable pin is configured', () async {
+      final url = await serve('good');
+      await expectRejected(get(url, pinTo(['garbage'])));
+      await expectRejected(get(url, pinTo([])));
+    });
+  });
+
+  group('a matching pin does not excuse', () {
+    test('an untrusted certificate', () async {
+      await expectRejected(get(await serve('self_signed'), pinTo([goodPin])));
+    });
+
+    test('an expired certificate', () async {
+      await expectRejected(get(await serve('expired'), pinTo([goodPin])));
+    });
+
+    test('a certificate for another hostname', () async {
+      await expectRejected(get(await serve('wrong_host'), pinTo([goodPin])));
+    });
+  });
+
+  group('unpinned host', () {
+    final config = pinTo([goodPin], host: 'api.example.com');
+
+    test('gets normal TLS validation', () async {
+      expect(await get(await serve('good'), config), 200);
+      requests = 0;
+      await expectRejected(get(await serve('self_signed'), config));
+    });
+
+    test('is rejected with blockUnpinnedHosts', () async {
+      await expectRejected(
+        get(
+          await serve('good'),
+          CertificatePinConfig.production(
+            pins: const {},
+            blockUnpinnedHosts: true,
+          ),
+        ),
+      );
+    });
+  });
+
+  group('allowOnFailure', () {
+    test('allows a pin mismatch', () async {
+      const config = CertificatePinConfig(
+        pins: {
+          'localhost': [otherPin],
+        },
+        allowOnFailure: true,
+      );
+      expect(await get(await serve('good'), config), 200);
+    });
+
+    test('does not allow an untrusted certificate', () async {
+      final url = await serve('self_signed');
+      await expectRejected(get(url, CertificatePinConfig.development()));
+      await expectRejected(
+        get(
+          url,
+          const CertificatePinConfig(
+            pins: {
+              'localhost': [goodPin],
+            },
+            allowOnFailure: true,
+          ),
+        ),
+      );
+    });
+  });
+
+  group('legacy certificates', () {
+    CertificatePinConfig legacy(List<int> bytes) =>
+        CertificatePinConfig.production(
+          pins: const {},
+          legacyCertificates: {'localhost': Uint8List.fromList(bytes)},
+        );
+
+    test('PEM chain matches its first certificate only', () async {
+      final config = legacy([
+        ...File('test/certs/good.pem').readAsBytesSync(),
+        ...File('test/certs/ca.pem').readAsBytesSync(),
+      ]);
+      await expectRejected(
+        get(await serve('other_key', key: 'other'), config),
+      );
+      expect(await get(await serve('good'), config), 200);
+    });
+
+    test('empty bytes (asset failed to load) reject the host', () async {
+      await expectRejected(get(await serve('good'), legacy([])));
+    });
+  });
+
+  group('PinnedHttpOverrides', () {
+    HttpClient newClient(CertificatePinConfig config) {
+      final client = PinnedHttpOverrides(config: config)
+          .createHttpClient(trusted());
+      addTearDown(() => client.close(force: true));
+      return client;
+    }
+
+    Future<int> getWith(HttpClient client, Uri url) async {
+      final response = await (await client.getUrl(url)).close();
+      await response.drain<void>();
+      return response.statusCode;
+    }
+
+    test('pins clients created through HttpOverrides.global', () async {
+      final previous = HttpOverrides.current;
+      HttpOverrides.global = PinnedHttpOverrides(config: pinTo([goodPin]));
+      addTearDown(() => HttpOverrides.global = previous);
+
+      final client = HttpClient(context: trusted());
+      addTearDown(() => client.close(force: true));
+      await expectRejected(
+        getWith(client, await serve('other_key', key: 'other')),
+      );
+      expect(await getWith(client, await serve('good')), 200);
+    });
+
+    test('a permissive badCertificateCallback does not bypass pins', () async {
+      final client = newClient(pinTo([goodPin]))
+        ..badCertificateCallback = (_, __, ___) => true;
+      await expectRejected(
+        getWith(client, await serve('other_key', key: 'other')),
+      );
+      await expectRejected(getWith(client, await serve('self_signed')));
+    });
+
+    test('refuses a pinned host through an app-configured proxy', () async {
+      final client = newClient(pinTo([goodPin]))
+        ..findProxy = (_) => 'PROXY localhost:1';
+      await expectRejected(getWith(client, await serve('good')));
+    });
+
+    test('still allows plain HTTP', () async {
+      final server = await HttpServer.bind('localhost', 0);
+      servers.add(server);
+      server.listen((request) => request.response.close());
+      expect(
+        await getWith(
+          newClient(pinTo([goodPin])),
+          Uri.parse('http://localhost:${server.port}/'),
+        ),
+        200,
+      );
+    });
+
+    test('applies connectionTimeout to the handshake', () async {
+      final silent = await ServerSocket.bind('localhost', 0);
+      addTearDown(silent.close);
+      silent.listen((_) {});
+      final client = newClient(pinTo([goodPin]))
+        ..connectionTimeout = const Duration(milliseconds: 200);
+      await expectLater(
+        getWith(client, Uri.parse('https://localhost:${silent.port}/'))
+            .timeout(const Duration(seconds: 5)),
+        throwsA(isA<SocketException>()),
+      );
+    });
+  });
+}
