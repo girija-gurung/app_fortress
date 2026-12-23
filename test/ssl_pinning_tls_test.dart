@@ -256,9 +256,14 @@ void main() {
   });
 
   group('PinnedHttpOverrides', () {
-    HttpClient newClient(CertificatePinConfig config) {
-      final client = PinnedHttpOverrides(config: config)
-          .createHttpClient(trusted());
+    HttpClient newClient(
+      CertificatePinConfig config, {
+      PinMismatchCallback? onPinMismatch,
+    }) {
+      final client = PinnedHttpOverrides(
+        config: config,
+        onPinMismatch: onPinMismatch,
+      ).createHttpClient(trusted());
       addTearDown(() => client.close(force: true));
       return client;
     }
@@ -289,6 +294,60 @@ void main() {
         getWith(client, await serve('other_key', key: 'other')),
       );
       await expectRejected(getWith(client, await serve('self_signed')));
+    });
+
+    test('reports a blocked host once, with the key the server sent', () async {
+      final reports = <(String, String?, String?)>[];
+      final client = newClient(
+        pinTo([goodPin]),
+        onPinMismatch: (host, pin, issuer) => reports.add((host, pin, issuer)),
+      );
+      final url = await serve('other_key', key: 'other');
+      await expectRejected(getWith(client, url));
+      await expectRejected(getWith(client, url));
+      expect(reports, hasLength(1));
+      expect(reports.single.$1, 'localhost');
+      expect(reports.single.$2, otherPin);
+      expect(reports.single.$3, isNotEmpty);
+    });
+
+    test('still rejects the connection when onPinMismatch throws', () async {
+      final client = newClient(
+        pinTo([goodPin]),
+        onPinMismatch: (_, __, ___) => throw StateError('reporter failed'),
+      );
+      await expectRejected(
+        getWith(client, await serve('other_key', key: 'other')),
+      );
+    });
+
+    test('does not report anything a pin did not block', () async {
+      var reports = 0;
+      void count(String host, String? pin, String? issuer) => reports++;
+
+      final pinned = newClient(pinTo([goodPin]), onPinMismatch: count);
+      expect(await getWith(pinned, await serve('good')), 200);
+      requests = 0;
+      await expectRejected(getWith(pinned, await serve('self_signed')));
+
+      final lenient = newClient(
+        const CertificatePinConfig(
+          pins: {
+            'localhost': [otherPin],
+          },
+          allowOnFailure: true,
+        ),
+        onPinMismatch: count,
+      );
+      expect(await getWith(lenient, await serve('good')), 200);
+
+      requests = 0;
+      final unlisted = newClient(
+        const CertificatePinConfig(pins: {}, blockUnpinnedHosts: true),
+        onPinMismatch: count,
+      );
+      await expectRejected(getWith(unlisted, await serve('good')));
+      expect(reports, 0);
     });
 
     test('refuses a pinned host through an app-configured proxy', () async {

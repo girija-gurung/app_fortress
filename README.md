@@ -263,7 +263,13 @@ final pinned = PinnedHttpClient(config: pinConfig);
 Or install globally for all `dart:io` HTTP clients:
 
 ```dart
-HttpOverrides.global = PinnedHttpOverrides(config: pinConfig);
+HttpOverrides.global = PinnedHttpOverrides(
+  config: pinConfig,
+  // Optional: called once per host when a pin mismatch blocks it.
+  onPinMismatch: (host, serverPin, issuer) {
+    // Report it, for example to Crashlytics.
+  },
+);
 ```
 
 How pinning behaves:

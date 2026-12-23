@@ -137,6 +137,18 @@ class PinnedHttpClient {
   }
 }
 
+/// Called the first time each pinned host is blocked by a pin mismatch.
+///
+/// Later blocks of that host are not reported, because apps keep retrying.
+/// [serverPin] is the SPKI pin of the certificate the server sent, or null if it
+/// can't be read. [issuer] is that certificate's issuer. Together they show
+/// whether the certificate was renewed or the connection was intercepted.
+typedef PinMismatchCallback = void Function(
+  String host,
+  String? serverPin,
+  String? issuer,
+);
+
 /// Global HttpOverrides implementation for SSL pinning.
 ///
 /// Projects can set:
@@ -147,8 +159,12 @@ class PinnedHttpClient {
 class PinnedHttpOverrides extends HttpOverrides {
   final _PinnedCertificateValidator _validator;
 
-  PinnedHttpOverrides({required CertificatePinConfig config})
-      : _validator = _PinnedCertificateValidator(config);
+  /// [onPinMismatch] is called when a trusted certificate is blocked because it
+  /// matches no pin, for example to report it. See [PinMismatchCallback].
+  PinnedHttpOverrides({
+    required CertificatePinConfig config,
+    PinMismatchCallback? onPinMismatch,
+  }) : _validator = _PinnedCertificateValidator(config, onPinMismatch);
 
   @override
   HttpClient createHttpClient(SecurityContext? context) {
@@ -413,8 +429,11 @@ class _PinnedCertificateValidator {
   final bool _blockUnpinnedHosts;
   final Map<String, Set<String>> _pins = {};
   final Map<String, Uint8List> _legacyCertificates = {};
+  final PinMismatchCallback? _onPinMismatch;
+  final Set<String> _reportedHosts = {};
 
-  _PinnedCertificateValidator(CertificatePinConfig config)
+  _PinnedCertificateValidator(CertificatePinConfig config,
+      [this._onPinMismatch])
       : _allowOnFailure = config.allowOnFailure && !kReleaseMode,
         _blockUnpinnedHosts = config.blockUnpinnedHosts {
     config.pins.forEach((host, pins) {
@@ -451,7 +470,22 @@ class _PinnedCertificateValidator {
       return true;
     }
     _logError('$reason (blocking)');
+    if (cert != null && _isPinned(host)) _reportMismatch(cert, host);
     return false;
+  }
+
+  void _reportMismatch(X509Certificate cert, String host) {
+    final onPinMismatch = _onPinMismatch;
+    if (onPinMismatch == null || !_reportedHosts.add(_normalizeHost(host))) {
+      return;
+    }
+    final spki = _extractSpki(cert.der);
+    try {
+      onPinMismatch(host, spki == null ? null : _hash(spki), cert.issuer);
+    } catch (e) {
+      // A failing reporter must not change how the connection is rejected.
+      _logError('onPinMismatch threw: $e');
+    }
   }
 
   bool _matches(Uint8List der, String host) {
