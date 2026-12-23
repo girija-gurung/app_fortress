@@ -272,14 +272,19 @@ How pinning behaves:
   issued for the right hostname.
 - For a private CA or self-signed certificate, pass a `SecurityContext` that
   trusts it: `PinnedHttpClient(config: pinConfig, context: context)`.
+- Pins are compared with the server's own (leaf) certificate. Pinning an
+  intermediate or root CA rejects every connection.
 - Hosts you don't list get normal TLS validation. Set `blockUnpinnedHosts: true`
   to reject them instead. Hostnames are exact; wildcards are not supported.
+- Plain `http://` to a pinned host is rejected, including through a redirect.
+  With `blockUnpinnedHosts: true` it is rejected for every host.
+- `HttpOverrides.global` applies only to the isolate that sets it. Set it again
+  in every background isolate, or use `PinnedHttpClient` there.
 - Connections are direct. If your app sets its own proxy on the client,
   connections to pinned hosts are refused.
 - `allowOnFailure` is ignored in release builds and never accepts a certificate
   that fails normal validation.
-- Only HTTPS traffic from `dart:io` clients is covered, not plain HTTP, WebViews
-  or native SDKs.
+- Only traffic from `dart:io` clients is covered, not WebViews or native SDKs.
 - Always include a backup pin, or a key change will lock out installed apps.
 
 ### Configuration Options Reference

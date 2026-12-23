@@ -137,6 +137,73 @@ void main() {
     });
   });
 
+  group('plain HTTP', () {
+    Future<Uri> servePlain() async {
+      final server = await HttpServer.bind('localhost', 0);
+      servers.add(server);
+      server.listen((request) {
+        requests++;
+        request.response.close();
+      });
+      return Uri.parse('http://localhost:${server.port}/');
+    }
+
+    test('is rejected for a pinned host', () async {
+      await expectRejected(get(await servePlain(), pinTo([goodPin])));
+    });
+
+    test('is rejected for any host with blockUnpinnedHosts', () async {
+      await expectRejected(
+        get(
+          await servePlain(),
+          CertificatePinConfig.production(
+            pins: const {},
+            blockUnpinnedHosts: true,
+          ),
+        ),
+      );
+    });
+
+    test('is rejected when a pinned host redirects to it', () async {
+      final target = await servePlain();
+      final server = await HttpServer.bindSecure(
+        'localhost',
+        0,
+        SecurityContext()
+          ..useCertificateChain('test/certs/good.pem')
+          ..usePrivateKey('test/certs/good.key'),
+      );
+      servers.add(server);
+      server.listen((request) => request.response.redirect(target));
+      await expectRejected(
+        get(
+          Uri.parse('https://localhost:${server.port}/'),
+          pinTo([goodPin]),
+        ),
+      );
+    });
+
+    test('is allowed for an unpinned host', () async {
+      expect(
+        await get(
+          await servePlain(),
+          pinTo([goodPin], host: 'api.example.com'),
+        ),
+        200,
+      );
+    });
+
+    test('is allowed for a pinned host with allowOnFailure', () async {
+      const config = CertificatePinConfig(
+        pins: {
+          'localhost': [goodPin],
+        },
+        allowOnFailure: true,
+      );
+      expect(await get(await servePlain(), config), 200);
+    });
+  });
+
   group('allowOnFailure', () {
     test('allows a pin mismatch', () async {
       const config = CertificatePinConfig(
@@ -228,19 +295,6 @@ void main() {
       final client = newClient(pinTo([goodPin]))
         ..findProxy = (_) => 'PROXY localhost:1';
       await expectRejected(getWith(client, await serve('good')));
-    });
-
-    test('still allows plain HTTP', () async {
-      final server = await HttpServer.bind('localhost', 0);
-      servers.add(server);
-      server.listen((request) => request.response.close());
-      expect(
-        await getWith(
-          newClient(pinTo([goodPin])),
-          Uri.parse('http://localhost:${server.port}/'),
-        ),
-        200,
-      );
     });
 
     test('applies connectionTimeout to the handshake', () async {

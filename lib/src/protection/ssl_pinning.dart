@@ -36,9 +36,11 @@ class CertificatePinConfig {
   /// Ignored in release builds. Never skips normal TLS validation.
   final bool allowOnFailure;
 
-  /// Whether to reject HTTPS connections to hosts that are not configured here.
+  /// Whether to reject connections to hosts that are not configured here.
   ///
-  /// When false (the default), those hosts get normal TLS validation only.
+  /// When false (the default), HTTPS to those hosts gets normal TLS validation
+  /// only, and plain HTTP is allowed. Plain HTTP to a pinned host is always
+  /// rejected, unless [allowOnFailure] applies.
   final bool blockUnpinnedHosts;
 
   const CertificatePinConfig({
@@ -169,6 +171,13 @@ void _applyPinning(
   client.findProxy = (_) => 'DIRECT';
   client.connectionFactory = (uri, proxyHost, proxyPort) async {
     if (!uri.isScheme('https')) {
+      // There is no certificate to check, so this counts as a pin failure.
+      if (validator.requiresCheck(uri.host) &&
+          !validator.isAllowed(null, uri.host)) {
+        throw HandshakeException(
+          'Certificate pinning requires HTTPS (host: ${uri.host})',
+        );
+      }
       return Socket.startConnect(proxyHost ?? uri.host, proxyPort ?? uri.port);
     }
 
