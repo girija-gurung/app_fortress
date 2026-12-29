@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* Migrates to built-in Kotlin.
+* Updates the minimum supported SDK version to Flutter 3.44/Dart 3.12.
+
 ## 1.0.4
 
 * Added screenshot and screen-recording protection APIs:
