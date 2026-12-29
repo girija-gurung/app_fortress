@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* Android: `requestAttestation` now returns a real Play Integrity token (classic API with the server nonce and `cloudProjectNumber`); it returned a placeholder before.
+* Android: Play Integrity library updated to 1.4.0.
+
 ## 1.0.4
 
 * Added screenshot and screen-recording protection APIs:

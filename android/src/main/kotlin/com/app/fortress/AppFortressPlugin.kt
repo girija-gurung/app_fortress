@@ -20,7 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.google.android.play.core.integrity.StandardIntegrityManager
+import com.google.android.play.core.integrity.IntegrityTokenRequest
 import com.google.android.play.core.integrity.IntegrityManagerFactory
 import com.app.fortress.security.*
 import java.security.MessageDigest
@@ -175,25 +175,35 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             return
         }
 
-        scope.launch {
-            try {
-                // Use StandardIntegrityManager (simpler for this example)
-                // Real implementation would involve IntegrityTokenResponse logic.
-                // Keep response shape compatible with AttestationResult.fromMap().
-                result.success(
-                    mapOf(
-                        "token" to "play_integrity_token_placeholder",
-                        "platform" to "android",
-                        "timestamp" to System.currentTimeMillis(),
-                        "metadata" to mapOf(
-                            "cloudProjectNumber" to cloudProjectNumber,
-                            "nonceLength" to nonce.length
+        try {
+            // Classic Play Integrity request. The nonce must come from the server
+            // (base64 URL-safe, no wrap, 16-500 characters); it is passed through unchanged.
+            val request = IntegrityTokenRequest.builder()
+                .setNonce(nonce)
+                .setCloudProjectNumber(cloudProjectNumber)
+                .build()
+            // Listeners run on the main thread, where Flutter results must be sent.
+            IntegrityManagerFactory.create(context)
+                .requestIntegrityToken(request)
+                .addOnSuccessListener { response ->
+                    // Keep response shape compatible with AttestationResult.fromMap().
+                    result.success(
+                        mapOf(
+                            "token" to response.token(),
+                            "platform" to "android",
+                            "timestamp" to System.currentTimeMillis(),
+                            "metadata" to mapOf(
+                                "cloudProjectNumber" to cloudProjectNumber,
+                                "nonceLength" to nonce.length
+                            )
                         )
                     )
-                )
-            } catch (e: Exception) {
-                result.error("ATTESTATION_FAILED", e.message, null)
-            }
+                }
+                .addOnFailureListener { e ->
+                    result.error("ATTESTATION_FAILED", e.message, null)
+                }
+        } catch (e: Exception) {
+            result.error("ATTESTATION_FAILED", e.message, null)
         }
     }
 
