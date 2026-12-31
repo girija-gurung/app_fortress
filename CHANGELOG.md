@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Android: added the PIN module (`FortressPin`, channel `app_fortress/pin`): a native secure keypad and digits field, PIN buffers kept in native memory and wiped, ISO 9564 Format 1 PIN blocks under a one-time 3DES key wrapped with RSA-OAEP-SHA256, and a native PIN View. Dart only receives counts, yes/no answers, ciphertext and error codes. iOS answers `PIN_NOT_SUPPORTED` for now.
 * iOS: Swift Package Manager support. CocoaPods continues to work.
 * iOS: `isVpnActive` now detects VPN apps that use a `utun` interface (WireGuard, OpenVPN and other NetworkExtension apps); they were always skipped before.
 * iOS: `isVpnActive` no longer reports the carrier tunnel used by Wi-Fi calling and VoLTE when it carries the cellular address.
