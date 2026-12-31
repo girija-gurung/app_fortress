@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-* Migrates to built-in Kotlin.
-* Updates the minimum supported SDK version to Flutter 3.44/Dart 3.12.
+* Android: `requestAttestation` now returns a real Play Integrity token (classic API with the server nonce and `cloudProjectNumber`); it returned a placeholder before.
+* Android: Play Integrity library updated to 1.4.0.
 
 ## 1.0.4
 
