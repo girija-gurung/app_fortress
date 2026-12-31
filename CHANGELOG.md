@@ -21,6 +21,9 @@
 * Android: fixed the app freezing at its first security check on devices with permissive SELinux, such as some rooted phones.
 * Native checks no longer log what they found in release builds.
 * Android: `requestAttestation` now returns a real Play Integrity token (classic API with the server nonce and `cloudProjectNumber`); it returned a placeholder before.
+* Added attestation that is tied to one request, so a token can't be reused for another:
+  * Android: `AppFortress.requestIntegrityToken()` returns a Play Integrity standard token for a request hash. `prepareIntegrityToken()` makes the first one faster.
+  * iOS: `AppFortress.createAppAttestKey()` and `signWithAppAttestKey()`. The app saves the key ID after the server accepts it, and can replace a key the server doesn't know.
 * Android: Play Integrity library updated to 1.4.0.
 
 ## 1.0.4

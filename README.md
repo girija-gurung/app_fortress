@@ -517,6 +517,23 @@ print(result.token);    // Send to your server for verification
 print(result.platform); // 'android' or 'ios'
 ```
 
+To tie the proof to one request, so that it can't be reused for another, hash the
+request and use these instead:
+
+```dart
+// Android: Play Integrity standard token. The server compares requestDetails.requestHash.
+final token = await AppFortress.requestIntegrityToken(requestHash: hash);
+
+// iOS, once per installation: save key.keyId after the server accepts key.attestation
+final key = await AppFortress.createAppAttestKey(challenge: 'server-challenge');
+
+// iOS, for each request. INVALID_KEY means: create a new key.
+final assertion = await AppFortress.signWithAppAttestKey(
+  keyId: keyId,
+  clientDataHash: sha256OfRequest, // 32 bytes
+);
+```
+
 ### Device Info
 
 ```dart

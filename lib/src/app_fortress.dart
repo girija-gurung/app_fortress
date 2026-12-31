@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'app_fortress_platform_interface.dart';
+import 'models/app_attest_key.dart';
 import 'models/attestation_result.dart';
 import 'models/device_security_info.dart';
 import 'models/security_config.dart';
@@ -65,6 +67,49 @@ class AppFortress {
     required String nonce,
   }) {
     return _platform.requestAttestation(nonce: nonce);
+  }
+
+  /// Android only: gets Play Integrity ready, so that [requestIntegrityToken] is
+  /// fast. Optional. Call it early, for example when the app starts.
+  static Future<void> prepareIntegrityToken() {
+    return _platform.prepareIntegrityToken();
+  }
+
+  /// Android only: a Play Integrity standard token for one request
+  ///
+  /// [requestHash] - Hash of the request, at most 500 bytes. Your server compares
+  /// it with `requestDetails.requestHash`, so the token only works for that
+  /// request.
+  static Future<String> requestIntegrityToken({required String requestHash}) {
+    return _platform.requestIntegrityToken(requestHash: requestHash);
+  }
+
+  /// iOS only: creates an App Attest key and has Apple attest it
+  ///
+  /// Do this once per installation. Send the result to your server, and save the
+  /// key ID only after the server accepts it. This doesn't affect
+  /// [requestAttestation], which keeps its own key.
+  ///
+  /// [challenge] - Server-generated challenge. Apple signs the SHA-256 of its
+  /// UTF-8 text.
+  static Future<AppAttestKey> createAppAttestKey({required String challenge}) {
+    return _platform.createAppAttestKey(challenge: challenge);
+  }
+
+  /// iOS only: signs one request with a key from [createAppAttestKey]
+  ///
+  /// [clientDataHash] - SHA-256 of the request (32 bytes)
+  /// Returns Apple's assertion object (base64). Throws [AttestationException]
+  /// with code `INVALID_KEY` if the key no longer exists, for example after a
+  /// reinstall: create a new one.
+  static Future<String> signWithAppAttestKey({
+    required String keyId,
+    required Uint8List clientDataHash,
+  }) {
+    return _platform.signWithAppAttestKey(
+      keyId: keyId,
+      clientDataHash: clientDataHash,
+    );
   }
 
   /// Get comprehensive device security information

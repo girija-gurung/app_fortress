@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'app_fortress_method_channel.dart';
+import 'models/app_attest_key.dart';
 import 'models/attestation_result.dart';
 import 'models/device_security_info.dart';
 import 'models/security_config.dart';
@@ -40,6 +43,32 @@ abstract class AppFortressPlatform extends PlatformInterface {
   /// Request attestation token
   Future<AttestationResult> requestAttestation({required String nonce}) {
     throw UnimplementedError('requestAttestation() has not been implemented.');
+  }
+
+  /// Get Play Integrity ready (Android only)
+  Future<void> prepareIntegrityToken() {
+    throw UnimplementedError(
+        'prepareIntegrityToken() has not been implemented.');
+  }
+
+  /// Request a Play Integrity standard token (Android only)
+  Future<String> requestIntegrityToken({required String requestHash}) {
+    throw UnimplementedError(
+        'requestIntegrityToken() has not been implemented.');
+  }
+
+  /// Create and attest an App Attest key (iOS only)
+  Future<AppAttestKey> createAppAttestKey({required String challenge}) {
+    throw UnimplementedError('createAppAttestKey() has not been implemented.');
+  }
+
+  /// Sign with an App Attest key (iOS only)
+  Future<String> signWithAppAttestKey({
+    required String keyId,
+    required Uint8List clientDataHash,
+  }) {
+    throw UnimplementedError(
+        'signWithAppAttestKey() has not been implemented.');
   }
 
   /// Get device security info

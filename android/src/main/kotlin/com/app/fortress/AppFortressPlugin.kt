@@ -23,6 +23,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.google.android.play.core.integrity.IntegrityTokenRequest
 import com.google.android.play.core.integrity.IntegrityManagerFactory
+import com.google.android.play.core.integrity.StandardIntegrityException
+import com.google.android.play.core.integrity.StandardIntegrityManager.PrepareIntegrityTokenRequest
+import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenProvider
+import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenRequest
+import com.google.android.play.core.integrity.model.StandardIntegrityErrorCode
 import com.app.fortress.security.*
 import java.security.MessageDigest
 import android.os.Build
@@ -60,6 +65,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private lateinit var debuggerDetector: DebuggerDetector
     private lateinit var developerOptionsDetector: DeveloperOptionsDetector
     private lateinit var accessibilityServiceDetector: AccessibilityServiceDetector
+    private var integrityTokenProvider: StandardIntegrityTokenProvider? = null
 
     companion object {
         private const val TAG = "AppFortress"
@@ -117,6 +123,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         when (call.method) {
             "configure" -> {
                 cloudProjectNumber = (call.argument<Number>("cloudProjectNumber"))?.toLong() ?: 0L
+                integrityTokenProvider = null
                 result.success(true)
             }
             "requestAttestation" -> {
@@ -125,6 +132,15 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                     requestAttestation(nonce, result)
                 } else {
                     result.error("INVALID_ARGUMENT", "Nonce is required", null)
+                }
+            }
+            "prepareIntegrityToken" -> withIntegrityTokenProvider(result) { result.success(null) }
+            "requestIntegrityToken" -> {
+                val requestHash = call.argument<String>("requestHash")
+                if (requestHash != null) {
+                    requestIntegrityToken(requestHash, result)
+                } else {
+                    result.error("INVALID_ARGUMENT", "Request hash is required", null)
                 }
             }
             "getDeviceSecurityInfo", "runFullSecurityCheck" -> {
@@ -208,6 +224,46 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         activity = newActivity
         if (screenProtectionEnabled) setScreenProtection(true)
         if (overlayProtectionEnabled) setOverlayProtection(true)
+    }
+
+    private fun withIntegrityTokenProvider(
+        result: Result,
+        onReady: (StandardIntegrityTokenProvider) -> Unit
+    ) {
+        integrityTokenProvider?.let { return onReady(it) }
+        if (cloudProjectNumber == 0L) {
+            result.error("CONFIG_ERROR", "Cloud Project Number not configured", null)
+            return
+        }
+        val request = PrepareIntegrityTokenRequest.builder()
+            .setCloudProjectNumber(cloudProjectNumber)
+            .build()
+        IntegrityManagerFactory.createStandard(context)
+            .prepareIntegrityToken(request)
+            .addOnSuccessListener { provider ->
+                integrityTokenProvider = provider
+                onReady(provider)
+            }
+            .addOnFailureListener { e -> result.error("ATTESTATION_FAILED", e.message, null) }
+    }
+
+    private fun requestIntegrityToken(requestHash: String, result: Result, retry: Boolean = true) {
+        withIntegrityTokenProvider(result) { provider ->
+            val request = StandardIntegrityTokenRequest.builder().setRequestHash(requestHash).build()
+            provider.request(request)
+                .addOnSuccessListener { response -> result.success(response.token()) }
+                .addOnFailureListener { e ->
+                    // A provider expires after some hours.
+                    val expired = e is StandardIntegrityException &&
+                        e.errorCode == StandardIntegrityErrorCode.INTEGRITY_TOKEN_PROVIDER_INVALID
+                    if (expired && retry) {
+                        integrityTokenProvider = null
+                        requestIntegrityToken(requestHash, result, retry = false)
+                    } else {
+                        result.error("ATTESTATION_FAILED", e.message, null)
+                    }
+                }
+        }
     }
 
     private fun requestAttestation(nonce: String, result: Result) {

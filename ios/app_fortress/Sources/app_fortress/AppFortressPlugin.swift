@@ -64,6 +64,24 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             }
             requestAttestation(nonce: nonce, result: result)
 
+        case "createAppAttestKey":
+            guard let args = call.arguments as? [String: Any],
+                  let challenge = args["challenge"] as? String else {
+                result(FlutterError(code: "INVALID_ARGUMENT", message: "Challenge is required", details: nil))
+                return
+            }
+            createAppAttestKey(challenge: challenge, result: result)
+
+        case "signWithAppAttestKey":
+            guard let args = call.arguments as? [String: Any],
+                  let keyId = args["keyId"] as? String,
+                  let hash = (args["clientDataHash"] as? FlutterStandardTypedData)?.data,
+                  hash.count == Int(CC_SHA256_DIGEST_LENGTH) else {
+                result(FlutterError(code: "INVALID_ARGUMENT", message: "Key ID and a 32-byte hash are required", details: nil))
+                return
+            }
+            signWithAppAttestKey(keyId: keyId, clientDataHash: hash, result: result)
+
         case "getDeviceSecurityInfo":
             getDeviceSecurityInfo(result: result)
 
@@ -287,6 +305,53 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     }
 
     // MARK: - App Attest
+
+    private func createAppAttestKey(challenge: String, result: @escaping FlutterResult) {
+        guard #available(iOS 14.0, *), DCAppAttestService.shared.isSupported,
+              let clientDataHash = createClientDataHash(nonce: challenge) else {
+            result(FlutterError(code: "SERVICE_UNAVAILABLE", message: "App Attest not supported", details: nil))
+            return
+        }
+        let service = DCAppAttestService.shared
+        service.generateKey { keyId, error in
+            guard let keyId = keyId else {
+                DispatchQueue.main.async { result(Self.appAttestError(error)) }
+                return
+            }
+            service.attestKey(keyId, clientDataHash: clientDataHash) { attestation, error in
+                DispatchQueue.main.async {
+                    guard let attestation = attestation else {
+                        result(Self.appAttestError(error))
+                        return
+                    }
+                    result(["keyId": keyId, "attestation": attestation.base64EncodedString()])
+                }
+            }
+        }
+    }
+
+    private func signWithAppAttestKey(keyId: String, clientDataHash: Data, result: @escaping FlutterResult) {
+        guard #available(iOS 14.0, *), DCAppAttestService.shared.isSupported else {
+            result(FlutterError(code: "SERVICE_UNAVAILABLE", message: "App Attest not supported", details: nil))
+            return
+        }
+        DCAppAttestService.shared.generateAssertion(keyId, clientDataHash: clientDataHash) { assertion, error in
+            DispatchQueue.main.async {
+                result(assertion?.base64EncodedString() ?? Self.appAttestError(error))
+            }
+        }
+    }
+
+    @available(iOS 14.0, *)
+    private static func appAttestError(_ error: Error?) -> FlutterError {
+        let code: String
+        switch (error as? DCError)?.code {
+        case .invalidKey: code = "INVALID_KEY"
+        case .serverUnavailable: code = "SERVER_UNAVAILABLE"
+        default: code = "ATTESTATION_FAILED"
+        }
+        return FlutterError(code: code, message: error?.localizedDescription ?? "No result", details: nil)
+    }
 
     private func requestAttestation(nonce: String, result: @escaping FlutterResult) {
         guard #available(iOS 14.0, *) else {
