@@ -263,8 +263,36 @@ final pinned = PinnedHttpClient(config: pinConfig);
 Or install globally for all `dart:io` HTTP clients:
 
 ```dart
-HttpOverrides.global = PinnedHttpOverrides(config: pinConfig);
+HttpOverrides.global = PinnedHttpOverrides(
+  config: pinConfig,
+  // Optional: called once per host when a pin mismatch blocks it.
+  onPinMismatch: (host, serverPin, issuer) {
+    // Report it, for example to Crashlytics.
+  },
+);
 ```
+
+How pinning behaves:
+- Pins are checked after the TLS handshake and before any request is sent, on
+  top of normal validation. The certificate must also be trusted, unexpired and
+  issued for the right hostname.
+- For a private CA or self-signed certificate, pass a `SecurityContext` that
+  trusts it: `PinnedHttpClient(config: pinConfig, context: context)`.
+- Pins are compared with the server's own (leaf) certificate. Pinning an
+  intermediate or root CA rejects every connection.
+- Hosts you don't list get normal TLS validation. Set `blockUnpinnedHosts: true`
+  to reject them instead. Hostnames are exact; wildcards are not supported.
+- Plain `http://` to a pinned host is rejected, including through a redirect.
+  With `blockUnpinnedHosts: true` or `blockPlainHttp: true` it is rejected for
+  every host; `blockPlainHttp` still allows HTTPS to hosts you don't list.
+- `HttpOverrides.global` applies only to the isolate that sets it. Set it again
+  in every background isolate, or use `PinnedHttpClient` there.
+- Connections are direct. If your app sets its own proxy on the client,
+  connections to pinned hosts are refused.
+- `allowOnFailure` is ignored in release builds and never accepts a certificate
+  that fails normal validation.
+- Only traffic from `dart:io` clients is covered, not WebViews or native SDKs.
+- Always include a backup pin, or a key change will lock out installed apps.
 
 ### Configuration Options Reference
 
