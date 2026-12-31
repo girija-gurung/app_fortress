@@ -16,6 +16,9 @@ Production-grade multi-layer security for Flutter applications.
 | **Hooking Detection** | Frida, Xposed, LSPosed, Substrate | ✅ | ✅ |
 | **Proxy Detection** | HTTP proxy & MITM tool detection | ✅ | ✅ |
 | **VPN Detection** | VPN connection detection | ✅ | ✅ |
+| **Screen Protection** | Keeps the app out of screenshots and recordings | ✅ | ✅ (best effort) |
+| **Overlay Protection** | Blocks overlay attacks and screen-reading malware | ✅ | - |
+| **Accessibility Abuse Detection** | Untrusted accessibility services | ✅ | - |
 | **Signature Verification** | App tampering detection | ✅ | ✅ |
 | **Native Security** | C/C++ security layer | ✅ | - |
 
@@ -196,9 +199,9 @@ final enterprise = SecurityConfig.enterprise(
 ```
 
 Preset summary:
-- `banking`: blocks root/emulator/debugger/hooking/proxy/debug build/ADB
+- `banking`: blocks root/emulator/debugger/hooking/proxy/debug build/ADB/untrusted accessibility services
 - `consumer`: blocks root/debugger/hooking/debug build, detects others
-- `enterprise`: blocks root/emulator/debugger/hooking/proxy/VPN/debug build/ADB
+- `enterprise`: blocks root/emulator/debugger/hooking/proxy/VPN/debug build/ADB/untrusted accessibility services
 
 This is equivalent to:
 ```dart
@@ -308,6 +311,7 @@ How pinning behaves:
 | `blockOnVpn` | `bool` | `false` | If `true`, VPN connection blocks |
 | `blockOnDeveloperOptions` | `bool` | `false` | If `true`, Android Developer Options enabled blocks |
 | `blockOnAdb` | `bool` | `false` | If `true`, Android USB debugging (ADB) enabled blocks |
+| `blockOnUntrustedAccessibilityService` | `bool` | `false` | If `true`, an untrusted Android accessibility service blocks |
 
 Available presets:
 - `SecurityConfig.development()`
@@ -408,6 +412,8 @@ iOS 14.0+ is required for App Attest. Set in `ios/Podfile`:
 platform :ios, '14.0'
 ```
 
+With Swift Package Manager, set the Runner target's **Minimum Deployments** to 14.0 in Xcode instead.
+
 ---
 
 ## API Reference
@@ -471,7 +477,33 @@ final isDevOptions = await AppFortress.isDeveloperOptionsEnabled();
 
 // Android only: USB debugging (ADB)
 final isAdbEnabled = await AppFortress.isAdbEnabled();
+
+// Android only: accessibility services that are neither preinstalled nor from a trusted store
+final services = await AppFortress.getUntrustedAccessibilityServices();
 ```
+
+### Screen and Overlay Protection
+
+```dart
+// Keep the whole app out of screenshots and recordings
+await AppFortress.enableScreenProtection();
+await AppFortress.disableScreenProtection();
+
+// Or only one page
+ScreenProtectionScope(child: PaymentPage());
+
+// Android only: hide other apps' overlays (12+), drop touches that pass through
+// them, and hide content from accessibility services that aren't accessibility
+// tools (14+)
+await AppFortress.enableOverlayProtection();
+await AppFortress.disableOverlayProtection();
+```
+
+On iOS, screenshot protection relies on how iOS draws secure text fields, not on a
+public API. Test it on each new iOS version you support.
+
+Overlay protection can stop password managers that fill forms through an
+accessibility service. Android's autofill keeps working.
 
 ### Attestation
 
@@ -502,6 +534,7 @@ print(info.isProxyEnabled);     // Proxy status
 print(info.isVpnActive);        // VPN status
 print(info.isDeveloperOptionsEnabled); // Android developer options status
 print(info.isAdbEnabled);       // Android ADB status
+print(info.isUntrustedAccessibilityServiceEnabled); // Android accessibility abuse
 print(info.signatureSha256);    // App signature (Android)
 print(info.installSource);      // Install source
 ```
@@ -530,6 +563,7 @@ Detects rooted Android devices and jailbroken iOS devices through multiple layer
 - Magisk, KernelSU detection
 - Root management apps
 - System partition checks
+- Developer system builds (`userdebug`/`eng`), including emulators without the Play Store and some custom ROMs
 - Native checks
 
 **iOS:**
@@ -566,16 +600,30 @@ Detects rooted Android devices and jailbroken iOS devices through multiple layer
 Detects runtime manipulation frameworks:
 
 **Android:**
-- Frida (ports 27042/27043, /proc/maps)
+- Frida (ports 27042/27043, /proc/maps, and its code and threads if it was renamed)
 - Xposed Framework
 - LSPosed
 - Magisk Hide
 - Substrate
 
 **iOS:**
-- Frida port check
+- Frida port check, and its code and threads if it was renamed
 - Suspicious dylibs (frida, cycript, ssl_kill)
 - Substrate detection
+
+### String Encryption
+
+`EncryptedString` hides strings from someone searching the app binary:
+
+```dart
+// Run once, and keep only the result in your code
+final encrypted = EncryptedString.encrypt('my-text', 'my-key');
+
+// At runtime. Throws FormatException if the text was altered or the key is wrong.
+final text = EncryptedString.decode(encrypted, 'my-key');
+```
+
+The key ships in your app, so a determined attacker can still find it. Keep real secrets on your server.
 
 ### Proxy Detection
 
@@ -599,8 +647,9 @@ Detects HTTP proxies that could intercept traffic:
 - Route table analysis
 
 **iOS:**
-- Network interface enumeration (utun, ppp, ipsec)
-- Proxy settings scoped interfaces
+- Scoped network settings, which list a tunnel (utun, ppp, ipsec) while a VPN routes traffic through it
+- `ipsec` interfaces with a routable address
+- Not reported: iOS's own `utun` tunnels, and carrier `ipsec` tunnels that carry the cellular address (Wi-Fi calling, VoLTE)
 
 ---
 
@@ -711,6 +760,7 @@ Future<void> secureApiCall() async {
 | `VPN_DETECTED` | Medium | VPN is active |
 | `DEVELOPER_OPTIONS_ENABLED` | Medium | Android Developer Options enabled |
 | `ADB_ENABLED` | High | Android USB debugging enabled |
+| `UNTRUSTED_ACCESSIBILITY_SERVICE` | High | Android accessibility service from an untrusted source |
 | `DEBUG_BUILD` | Low | App is debug build |
 | `SIGNATURE_MISMATCH` | Critical | App signature mismatch |
 

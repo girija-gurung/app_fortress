@@ -5,10 +5,13 @@
  * - SU binary checks in common locations
  * - Root management app artifacts
  * - Write access to system partitions
+ * - System builds that allow root over ADB
  */
 
 #include "root_detection.h"
 #include <stdio.h>
+#include <string.h>
+#include <sys/system_properties.h>
 #include <unistd.h>
 
 /**
@@ -58,12 +61,31 @@ static int check_root_files(void) {
 }
 
 /**
+ * Check for a developer system build (userdebug/eng), where `adb root` works.
+ *
+ * SELinux can hide the su binary from apps on these builds. Test signing keys are
+ * not checked: some retail devices ship with them.
+ */
+static int check_developer_build(void) {
+  // Recent Android versions don't let apps read ro.debuggable.
+  char type[PROP_VALUE_MAX] = "";
+  __system_property_get("ro.build.type", type);
+  if (strcmp(type, "userdebug") == 0 || strcmp(type, "eng") == 0) {
+    LOGI("Developer system build detected");
+    return DETECTION_TRUE;
+  }
+  return DETECTION_FALSE;
+}
+
+/**
  * Main root detection function
  */
 int detect_root(void) {
   if (check_su_binary())
     return DETECTION_TRUE;
   if (check_root_files())
+    return DETECTION_TRUE;
+  if (check_developer_build())
     return DETECTION_TRUE;
 
   return DETECTION_FALSE;

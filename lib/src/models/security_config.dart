@@ -33,6 +33,9 @@ class SecurityConfig {
   /// Block app if Android USB debugging (ADB) is enabled
   final bool blockOnAdb;
 
+  /// Block app if an untrusted Android accessibility service is enabled
+  final bool blockOnUntrustedAccessibilityService;
+
   const SecurityConfig({
     this.expectedSignatures = const [],
     this.allowRootedDevices = false,
@@ -44,6 +47,7 @@ class SecurityConfig {
     this.blockOnVpn = false,
     this.blockOnDeveloperOptions = false,
     this.blockOnAdb = false,
+    this.blockOnUntrustedAccessibilityService = false,
   });
 
   /// Development configuration - permissive for testing
@@ -71,6 +75,7 @@ class SecurityConfig {
     bool blockOnVpn = false,
     bool blockOnDeveloperOptions = false,
     bool blockOnAdb = false,
+    bool blockOnUntrustedAccessibilityService = false,
   }) {
     return SecurityConfig(
       expectedSignatures: expectedSignatures,
@@ -83,6 +88,8 @@ class SecurityConfig {
       blockOnVpn: blockOnVpn, // Optional: block VPN
       blockOnDeveloperOptions: blockOnDeveloperOptions,
       blockOnAdb: blockOnAdb,
+      blockOnUntrustedAccessibilityService:
+          blockOnUntrustedAccessibilityService,
     );
   }
 
@@ -103,6 +110,7 @@ class SecurityConfig {
       blockOnVpn: false,
       blockOnDeveloperOptions: false,
       blockOnAdb: true,
+      blockOnUntrustedAccessibilityService: true,
     );
   }
 
@@ -139,6 +147,7 @@ class SecurityConfig {
       blockOnVpn: true,
       blockOnDeveloperOptions: false,
       blockOnAdb: true,
+      blockOnUntrustedAccessibilityService: true,
     );
   }
 
@@ -153,6 +162,7 @@ class SecurityConfig {
     bool? blockOnVpn,
     bool? blockOnDeveloperOptions,
     bool? blockOnAdb,
+    bool? blockOnUntrustedAccessibilityService,
   }) {
     return SecurityConfig(
       expectedSignatures: expectedSignatures ?? this.expectedSignatures,
@@ -166,6 +176,9 @@ class SecurityConfig {
       blockOnDeveloperOptions:
           blockOnDeveloperOptions ?? this.blockOnDeveloperOptions,
       blockOnAdb: blockOnAdb ?? this.blockOnAdb,
+      blockOnUntrustedAccessibilityService:
+          blockOnUntrustedAccessibilityService ??
+              this.blockOnUntrustedAccessibilityService,
     );
   }
 
@@ -180,6 +193,8 @@ class SecurityConfig {
         'blockOnProxy: $blockOnProxy, '
         'blockOnVpn: $blockOnVpn, '
         'blockOnDeveloperOptions: $blockOnDeveloperOptions, '
-        'blockOnAdb: $blockOnAdb)';
+        'blockOnAdb: $blockOnAdb, '
+        'blockOnUntrustedAccessibilityService: '
+        '$blockOnUntrustedAccessibilityService)';
   }
 }

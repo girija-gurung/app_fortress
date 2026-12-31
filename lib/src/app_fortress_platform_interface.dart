@@ -108,4 +108,22 @@ abstract class AppFortressPlatform extends PlatformInterface {
   Future<bool> disableScreenProtection() {
     throw UnimplementedError('disableScreenProtection() has not been implemented.');
   }
+
+  /// Enable protection against overlays and untrusted accessibility services.
+  Future<bool> enableOverlayProtection() {
+    throw UnimplementedError(
+        'enableOverlayProtection() has not been implemented.');
+  }
+
+  /// Disable overlay protection.
+  Future<bool> disableOverlayProtection() {
+    throw UnimplementedError(
+        'disableOverlayProtection() has not been implemented.');
+  }
+
+  /// Package names of enabled Android accessibility services that are not trusted
+  Future<List<String>> getUntrustedAccessibilityServices() {
+    throw UnimplementedError(
+        'getUntrustedAccessibilityServices() has not been implemented.');
+  }
 }

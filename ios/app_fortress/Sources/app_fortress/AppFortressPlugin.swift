@@ -32,6 +32,11 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     private var captureMaskWindow: UIWindow?
     private var screenshotObserver: NSObjectProtocol?
     private var captureObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
+    private var secureField: UITextField?
+    private weak var securedWindow: UIWindow?
+    private weak var securedWindowParent: CALayer?
+    private var cleanImages = Set<UnsafePointer<mach_header>>()
 
     deinit {
         unregisterScreenProtectionObservers()
@@ -113,6 +118,13 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
         case "disableScreenProtection":
             result(disableScreenProtection())
 
+        // iOS apps can't draw over each other or read each other's screen.
+        case "enableOverlayProtection", "disableOverlayProtection":
+            result(false)
+
+        case "getUntrustedAccessibilityServices":
+            result([String]())
+
         default:
             result(FlutterMethodNotImplemented)
         }
@@ -121,6 +133,7 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     private func enableScreenProtection() -> Bool {
         isScreenProtectionEnabled = true
         registerScreenProtectionObserversIfNeeded()
+        applySecureLayer()
         applyCaptureMaskIfNeeded()
         return true
     }
@@ -128,8 +141,50 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     private func disableScreenProtection() -> Bool {
         isScreenProtectionEnabled = false
         unregisterScreenProtectionObservers()
+        removeSecureLayer()
         hideCaptureMask()
         return true
+    }
+
+    /// iOS leaves secure text fields out of screenshots and recordings. No public
+    /// API does that for a whole window, so the window's layer is moved inside the
+    /// field's secure layer. If a future iOS changes that layer, the window is left
+    /// alone and only the capture mask protects it.
+    private func applySecureLayer() {
+        guard secureField == nil,
+              let window = appWindow(),
+              let parent = window.layer.superlayer else { return }
+
+        let field = UITextField()
+        field.isSecureTextEntry = true
+        field.isUserInteractionEnabled = false
+        field.layoutIfNeeded()
+        guard let secureLayer = field.subviews.first(where: {
+            String(describing: type(of: $0)).contains("CanvasView")
+        })?.layer else { return }
+
+        parent.addSublayer(field.layer)
+        secureLayer.addSublayer(window.layer)
+        secureField = field
+        securedWindow = window
+        securedWindowParent = parent
+    }
+
+    private func removeSecureLayer() {
+        if let window = securedWindow, let parent = securedWindowParent {
+            parent.addSublayer(window.layer)
+        }
+        secureField?.layer.removeFromSuperlayer()
+        secureField = nil
+    }
+
+    private func appWindow() -> UIWindow? {
+        let windows = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .filter { $0 !== captureMaskWindow }
+        return windows.first { $0.rootViewController is FlutterViewController }
+            ?? windows.first { $0.isKeyWindow }
     }
 
     private func registerScreenProtectionObserversIfNeeded() {
@@ -140,6 +195,17 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
                 queue: .main
             ) { [weak self] _ in
                 self?.applyCaptureMaskIfNeeded()
+            }
+        }
+
+        // The window may not exist yet if protection is enabled before runApp().
+        if activeObserver == nil {
+            activeObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.applySecureLayer()
             }
         }
 
@@ -166,6 +232,10 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
         if let observer = screenshotObserver {
             NotificationCenter.default.removeObserver(observer)
             screenshotObserver = nil
+        }
+        if let observer = activeObserver {
+            NotificationCenter.default.removeObserver(observer)
+            activeObserver = nil
         }
     }
 
@@ -524,7 +594,56 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     // MARK: - Hooking Detection
 
     func isHookingDetected() -> Bool {
-        return checkFrida() || checkSuspiciousLibraries()
+        return checkFrida() || checkSuspiciousLibraries() || checkFridaThreads() || checkFridaCode()
+    }
+
+    /// Finds Frida's code in the app's libraries, even if its library was renamed.
+    /// System libraries are skipped, and each clean library is scanned only once.
+    private func checkFridaCode() -> Bool {
+        // Built at runtime, so that this plugin's own code doesn't match.
+        let marker = Array(["frida", "rpc"].joined(separator: ":").utf8)
+        let inSharedCache: UInt32 = 0x8000_0000 // MH_DYLIB_IN_CACHE
+
+        for i in 0..<_dyld_image_count() {
+            guard let header = _dyld_get_image_header(i),
+                  header.pointee.magic == MH_MAGIC_64,
+                  header.pointee.flags & inSharedCache == 0,
+                  !cleanImages.contains(header) else { continue }
+
+            let found = header.withMemoryRebound(to: mach_header_64.self, capacity: 1) { header64 in
+                ["__const", "__cstring"].contains { section in
+                    var size: UInt = 0
+                    guard let data = getsectiondata(header64, "__TEXT", section, &size) else { return false }
+                    return memmem(data, Int(size), marker, marker.count) != nil
+                }
+            }
+            if found { return true }
+            cleanImages.insert(header)
+        }
+        return false
+    }
+
+    /// Finds the thread that runs Frida scripts. Frida injected from outside the app
+    /// is not listed as a library.
+    private func checkFridaThreads() -> Bool {
+        var threads: thread_act_array_t?
+        var count: mach_msg_type_number_t = 0
+        guard task_threads(mach_task_self_, &threads, &count) == KERN_SUCCESS, let threads = threads else {
+            return false
+        }
+        defer {
+            for i in 0..<Int(count) { mach_port_deallocate(mach_task_self_, threads[i]) }
+            vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: threads)),
+                          vm_size_t(Int(count) * MemoryLayout<thread_t>.stride))
+        }
+
+        return (0..<Int(count)).contains { i in
+            guard let thread = pthread_from_mach_thread_np(threads[i]) else { return false }
+            var name = [CChar](repeating: 0, count: 64)
+            guard pthread_getname_np(thread, &name, name.count) == 0 else { return false }
+            let value = String(cString: name)
+            return value.hasPrefix("gum-js-loop") || value.hasPrefix("frida")
+        }
     }
 
     private func checkFrida() -> Bool {
@@ -592,13 +711,13 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     }
 
     private func getInstallSource() -> String {
-        if Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" {
-            return "testflight"
+        // Every build has a receipt URL, but only App Store and TestFlight
+        // installs have a file there.
+        guard let receiptURL = Bundle.main.appStoreReceiptURL,
+              FileManager.default.fileExists(atPath: receiptURL.path) else {
+            return "sideloaded"
         }
-        if Bundle.main.appStoreReceiptURL != nil {
-            return "appstore"
-        }
-        return "sideloaded"
+        return receiptURL.lastPathComponent == "sandboxReceipt" ? "testflight" : "appstore"
     }
 
     private func runFullSecurityCheck(result: @escaping FlutterResult) {
@@ -709,51 +828,65 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
 
     // MARK: - VPN Detection (SECURITY HARDENED)
 
-    /// Check if VPN is active using network interface detection
-    /// This checks for utun interfaces which are used by most VPN implementations on iOS
+    /// VPN apps run on utun, but so do iOS system services, so an active utun
+    /// alone proves nothing. The scoped network settings are what tell them
+    /// apart: a tunnel is listed there once a VPN routes traffic through it.
     ///
-    /// Detection Strategy (v1.0.2 Security Fix):
-    /// - utun0: System services (iCloud Private Relay, DNS over HTTPS) - SKIPPED
-    /// - utun1+: VPN connections (WireGuard, OpenVPN, commercial VPNs) - DETECTED
-    /// - ipsec*: Legacy IKEv2 VPN interfaces - DETECTED
-    ///
-    /// Security Improvements:
-    /// - Changed threshold from >= 2 to >= 1 to prevent bypass attacks
-    /// - Removed debug logging in production builds (only in DEBUG mode)
-    /// - Maintains minimal false positives while closing security gap
-    ///
-    /// Note: This is a heuristic approach with the following trade-offs:
-    /// - Very low false positive rate (skips only utun0)
-    /// - High detection rate for commercial and open-source VPNs
-    /// - Corporate VPNs on utun0 may be missed (extremely rare)
-    ///
-    /// For production use:
-    /// - Monitor VPN detection events in your security logs
-    /// - Test with your organization's VPN solutions
-    /// - Combine with server-side validation if needed
+    /// This is a heuristic: combine it with server-side validation if needed.
     func isVpnActive() -> Bool {
-        // DIAGNOSTIC MODE: Run detection and log the result
-        let result = checkVpnNetworkInterfaces()
+        let carrierTunnels = carrierTunnelNames()
+        let result = checkVpnNetworkInterfaces(ignoring: carrierTunnels)
+            || checkVpnScopedInterfaces(ignoring: carrierTunnels)
 
-        NSLog("========================================")
-        NSLog("📊 [VPN FINAL RESULT]: \(result ? "DETECTED ✅" : "NOT DETECTED ❌")")
-        NSLog("========================================")
+        #if DEBUG
+        NSLog("[VPN Detection] Result: \(result), carrier tunnels: \(carrierTunnels)")
+        #endif
 
         return result
     }
 
+    /// Wi-Fi calling and VoLTE use ipsec tunnels that carry the cellular (pdp_ip)
+    /// address. They belong to the carrier, so they are not a user VPN.
+    private func carrierTunnelNames() -> Set<String> {
+        var addrs: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&addrs) == 0 else { return [] }
+        defer { freeifaddrs(addrs) }
+
+        var cellular = Set<String>()
+        var tunnels: [(name: String, address: String)] = []
+        for interface in sequence(first: addrs, next: { $0?.pointee.ifa_next }) {
+            guard let interface = interface else { break }
+            let name = String(cString: interface.pointee.ifa_name)
+            guard let address = numericAddress(of: interface) else { continue }
+            if name.hasPrefix("pdp_ip") {
+                cellular.insert(address)
+            } else if name.hasPrefix("ipsec") {
+                tunnels.append((name, address))
+            }
+        }
+        return Set(tunnels.filter { cellular.contains($0.address) }.map { $0.name })
+    }
+
+    private func numericAddress(of interface: UnsafeMutablePointer<ifaddrs>) -> String? {
+        guard let addr = interface.pointee.ifa_addr,
+              [AF_INET, AF_INET6].contains(Int32(addr.pointee.sa_family)) else { return nil }
+        var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count),
+                          nil, 0, NI_NUMERICHOST) == 0 else { return nil }
+        return String(cString: host)
+    }
+
     /// Check network interfaces for VPN indicators
     /// Looks for utun (user-space tunnel) and ipsec interfaces
-    private func checkVpnNetworkInterfaces() -> Bool {
+    private func checkVpnNetworkInterfaces(ignoring ignored: Set<String>) -> Bool {
         var addrs: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&addrs) == 0 else { return false }
         defer { freeifaddrs(addrs) }
 
         var cursor = addrs
-        var detectedInterfaces: [String] = []
-        var allInterfaces: [(name: String, hasIP: Bool, ipInfo: String)] = []
 
         #if DEBUG
+        var allInterfaces: [(name: String, hasIP: Bool, ipInfo: String)] = []
         NSLog("========== VPN DETECTION STARTED ==========")
         #endif
 
@@ -771,19 +904,15 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             #if DEBUG
             let ipInfo = getIPAddressInfo(interface: interface)
             NSLog("[VPN Debug] ALL INTERFACES: \(name), UP: \(isUp), RUNNING: \(isRunning), IP: \(ipInfo)")
-            #endif
 
             if name.hasPrefix("utun") || name.hasPrefix("ipsec") || name.hasPrefix("ppp") || name.hasPrefix("tap") {
-                let ipInfo = getIPAddressInfo(interface: interface)
                 allInterfaces.append((name: name, hasIP: ipInfo != "none", ipInfo: ipInfo))
-
-                #if DEBUG
                 NSLog("[VPN Debug] TUNNEL Interface: \(name), UP: \(isUp), RUNNING: \(isRunning), IP: \(ipInfo)")
-                #endif
             }
+            #endif
 
             // Only check interfaces that are UP and RUNNING
-            guard isUp && isRunning else { continue }
+            guard isUp && isRunning && !ignored.contains(name) else { continue }
 
             // IMPORTANT:
             // utun interfaces are heavily used by iOS system networking features
@@ -817,10 +946,9 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
                 #endif
                 // Treat ipsec as VPN only when it has a valid non-system IP.
                 if hasIP && !isSystemIP {
-                    detectedInterfaces.append(name)
-                    let ip = getIPAddressInfo(interface: interface)
-                    // ALWAYS LOG (not just DEBUG) when VPN is detected
-                    NSLog("⚠️ [CRITICAL] VPN DETECTED on \(name) - IP: \(ip) - Type: IPSec interface")
+                    #if DEBUG
+                    NSLog("[VPN Detection] VPN detected on \(name) (ipsec)")
+                    #endif
                     return true
                 } else {
                     #if DEBUG
@@ -848,16 +976,6 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
             }
         }
         #endif
-
-        // ALWAYS LOG the final result (production + debug)
-        if !allInterfaces.isEmpty {
-            NSLog("✅ [VPN RESULT] NO VPN DETECTED - Found \(allInterfaces.count) tunnel interface(s) but all were system services")
-            for iface in allInterfaces {
-                NSLog("   - \(iface.name): IP=\(iface.ipInfo)")
-            }
-        } else {
-            NSLog("✅ [VPN RESULT] NO VPN DETECTED - No tunnel interfaces found")
-        }
 
         return false
     }
@@ -1052,27 +1170,16 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
         return false
     }
 
-    /// Alternative VPN detection: Check for DNS configuration changes
-    /// VPNs often modify DNS settings
-    /// WARNING: This can have false positives (custom DNS, Pi-hole, etc.)
-    /// Use with caution and combine with interface checking
-    private func checkVpnDNSConfiguration() -> Bool {
+    /// Looks for tunnel interfaces that have their own scoped network settings.
+    private func checkVpnScopedInterfaces(ignoring ignored: Set<String>) -> Bool {
         guard let proxySettings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any],
               let scopes = proxySettings["__SCOPED__"] as? [String: Any] else {
             return false
         }
 
-        // VPNs typically create scoped DNS configurations
-        // This is a heuristic and can have false positives
-        for (key, _) in scopes {
-            if key.lowercased().contains("tap") ||
-                   key.lowercased().contains("tun") ||
-                   key.lowercased().contains("vpn") ||
-                   key.lowercased().contains("ipsec") {
-                return true
-            }
+        let tunnelPrefixes = ["utun", "tun", "tap", "ppp", "ipsec"]
+        return scopes.keys.contains { name in
+            !ignored.contains(name) && tunnelPrefixes.contains { name.lowercased().hasPrefix($0) }
         }
-
-        return false
     }
 }

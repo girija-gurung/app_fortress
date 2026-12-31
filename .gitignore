@@ -62,6 +62,8 @@ app.*.map.json
 **/ios/**/DerivedData/
 **/ios/**/Icon?
 **/ios/**/Pods/
+**/ios/**/.build/
+**/ios/**/.swiftpm/
 **/ios/**/.symlinks/
 **/ios/**/profile
 **/ios/**/xcuserdata

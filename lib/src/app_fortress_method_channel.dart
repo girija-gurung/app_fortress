@@ -134,6 +134,26 @@ class MethodChannelAppFortress extends AppFortressPlatform {
   }
 
   @override
+  Future<bool> enableOverlayProtection() async {
+    return await methodChannel.invokeMethod<bool>('enableOverlayProtection') ??
+        false;
+  }
+
+  @override
+  Future<bool> disableOverlayProtection() async {
+    return await methodChannel.invokeMethod<bool>('disableOverlayProtection') ??
+        false;
+  }
+
+  @override
+  Future<List<String>> getUntrustedAccessibilityServices() async {
+    return await methodChannel.invokeListMethod<String>(
+          'getUntrustedAccessibilityServices',
+        ) ??
+        [];
+  }
+
+  @override
   Future<SecurityStatus> runSecurityCheck() async {
     final result = await methodChannel.invokeMethod<Map<dynamic, dynamic>>(
       'runFullSecurityCheck',

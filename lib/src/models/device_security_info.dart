@@ -19,6 +19,7 @@ class DeviceSecurityInfo {
   final bool isVpnActive;
   final bool isDeveloperOptionsEnabled;
   final bool isAdbEnabled;
+  final bool isUntrustedAccessibilityServiceEnabled;
   final String? installSource;
   final String? signatureSha256;
   final List<SecurityThreat> threats;
@@ -42,6 +43,7 @@ class DeviceSecurityInfo {
     this.isVpnActive = false,
     this.isDeveloperOptionsEnabled = false,
     this.isAdbEnabled = false,
+    this.isUntrustedAccessibilityServiceEnabled = false,
     this.installSource,
     this.signatureSha256,
     this.threats = const [],
@@ -56,7 +58,8 @@ class DeviceSecurityInfo {
       isHookingDetected ||
       isProxyEnabled ||
       isDeveloperOptionsEnabled ||
-      isAdbEnabled;
+      isAdbEnabled ||
+      isUntrustedAccessibilityServiceEnabled;
 
   /// Check if installed from official store
   bool get isOfficialInstall =>
@@ -84,6 +87,8 @@ class DeviceSecurityInfo {
       isDeveloperOptionsEnabled:
           map['isDeveloperOptionsEnabled'] as bool? ?? false,
       isAdbEnabled: map['isAdbEnabled'] as bool? ?? false,
+      isUntrustedAccessibilityServiceEnabled:
+          map['isUntrustedAccessibilityServiceEnabled'] as bool? ?? false,
       installSource: map['installSource'] as String?,
       signatureSha256: map['signatureSha256'] as String?,
       threats: (map['threats'] as List? ?? [])
@@ -114,6 +119,8 @@ class DeviceSecurityInfo {
       'isVpnActive': isVpnActive,
       'isDeveloperOptionsEnabled': isDeveloperOptionsEnabled,
       'isAdbEnabled': isAdbEnabled,
+      'isUntrustedAccessibilityServiceEnabled':
+          isUntrustedAccessibilityServiceEnabled,
       'installSource': installSource,
       'signatureSha256': signatureSha256,
       'threats': threats.map((t) => t.toMap()).toList(),

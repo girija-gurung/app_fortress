@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Required for overlay protection (Android 12+, granted at install) -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
     <!-- Package visibility for security checks (Android 11+) -->
     <queries>
         <!-- Root detection apps -->
@@ -46,6 +49,11 @@
         <package android:name="app.greyshirts.sslcapture" />
         <package android:name="com.emanuelef.remote_capture" />
         <package android:name="tech.httptoolkit.android.v1" />
+
+        <!-- Apps with an accessibility service, to check who installed them -->
+        <intent>
+            <action android:name="android.accessibilityservice.AccessibilityService" />
+        </intent>
     </queries>
 
 </manifest>

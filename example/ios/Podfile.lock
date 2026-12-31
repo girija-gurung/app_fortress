@@ -14,7 +14,7 @@ EXTERNAL SOURCES:
     :path: Flutter
 
 SPEC CHECKSUMS:
-  app_fortress: 2641673273fec774733e91e1ecfc619cfd4a22f8
+  app_fortress: 5bb492534d68400fbe41c46b15c73d9ab7d288c3
   Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
 
 PODFILE CHECKSUM: e30f02f9d1c72c47bb6344a0a748c9d268180865

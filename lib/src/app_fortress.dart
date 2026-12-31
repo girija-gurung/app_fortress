@@ -6,6 +6,7 @@ import 'models/device_security_info.dart';
 import 'models/security_config.dart';
 import 'models/security_status.dart';
 import 'models/security_threat.dart';
+import 'protection/screen_protection.dart';
 
 /// Main entry point for App Fortress security features
 ///
@@ -129,19 +130,52 @@ class AppFortress {
   /// Enable screenshot and screen-recording protection.
   ///
   /// Android: uses FLAG_SECURE (prevents screenshots/recording).
-  /// iOS: best-effort masking when capture is detected.
+  /// iOS: best effort. Leaves the app out of screenshots and recordings, and
+  /// covers it while the screen is being recorded or mirrored.
   static Future<bool> enableScreenProtection() {
-    return _platform.enableScreenProtection();
+    return ScreenProtection.enableAppWide();
   }
 
   /// Disable screenshot and screen-recording protection.
+  ///
+  /// Returns false, and keeps protection on, while a `ScreenProtectionScope` is
+  /// mounted.
   static Future<bool> disableScreenProtection() {
-    return _platform.disableScreenProtection();
+    return ScreenProtection.disableAppWide();
+  }
+
+  /// Protect the app from other apps that draw over it or read its screen.
+  ///
+  /// Android only:
+  /// - hides other apps' overlays (Android 12+);
+  /// - drops touches that pass through another app's window;
+  /// - hides content from accessibility services that are not declared as
+  ///   accessibility tools (Android 14+). Screen readers keep working.
+  ///
+  /// Returns whether it was applied: always false on iOS, where apps can't do
+  /// either.
+  static Future<bool> enableOverlayProtection() {
+    return _platform.enableOverlayProtection();
+  }
+
+  /// Disable overlay protection. Always returns false on iOS.
+  static Future<bool> disableOverlayProtection() {
+    return _platform.disableOverlayProtection();
+  }
+
+  /// Package names of enabled Android accessibility services that are neither
+  /// preinstalled nor installed from a trusted store.
+  ///
+  /// Malware uses such services to read the screen and tap for the user. Always
+  /// empty on iOS.
+  static Future<List<String>> getUntrustedAccessibilityServices() {
+    return _platform.getUntrustedAccessibilityServices();
   }
 
   /// Quick security check (faster, less comprehensive)
   ///
-  /// Checks root, emulator, debugger, hooking, proxy, and VPN
+  /// Checks root, emulator, debugger, hooking, proxy, VPN, developer options,
+  /// ADB and untrusted accessibility services
   /// Uses the configured [SecurityConfig] to determine blocking behavior
   static Future<SecurityStatus> quickSecurityCheck() async {
     final results = await Future.wait([
@@ -153,6 +187,7 @@ class AppFortress {
       isVpnActive(),
       isDeveloperOptionsEnabled(),
       isAdbEnabled(),
+      getUntrustedAccessibilityServices().then((s) => s.isNotEmpty),
     ]);
 
     final threats = <SecurityThreat>[];
@@ -235,6 +270,15 @@ class AppFortress {
       ));
     }
 
+    if (results[8]) {
+      threats.add(SecurityThreat(
+        code: ThreatCodes.untrustedAccessibilityService,
+        severity: ThreatSeverity.high,
+        message: 'Untrusted accessibility service is enabled',
+        isBlocking: _config.blockOnUntrustedAccessibilityService,
+      ));
+    }
+
     return SecurityStatus(
       isSecure: !threats.any((t) => t.isBlocking),
       threats: threats,
@@ -287,6 +331,9 @@ class AppFortress {
           break;
         case ThreatCodes.adbEnabled:
           isBlocking = _config.blockOnAdb;
+          break;
+        case ThreatCodes.untrustedAccessibilityService:
+          isBlocking = _config.blockOnUntrustedAccessibilityService;
           break;
         case ThreatCodes.debugBuild:
         case 'DEBUGGABLE':
