@@ -30,6 +30,10 @@ flutter:
       ios:
         pluginClass: AppFortressPlugin
 
+# Throwaway keys used only by the local TLS test servers.
+false_secrets:
+  - /test/certs/*.key
+
 topics:
   - security
   - ssl-pinning
