@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 // Computed with OpenSSL (see the command on CertificatePinGenerator), so these
 // tests don't depend on the package's own hashing.
+// macOS rejects certificates valid for more than 825 days, so the ones in
+// test/certs expire in March 2029. Reissue them with the same keys, then update
+// goodCertificateHash.
 const goodPin = 'a4oFETwZOCHQKKDiN+OwVGlDsxN9yI7CW95TunNO+Zo=';
 const otherPin = 'UGbb71k0evsoWqO8fSXWyb/jUHGmkqYTebGW0IpWdzQ=';
-const goodCertificateHash = '7fuUUBVd6K79AW/nGLsy4egTGrV1JOXv33Oc0Zntpxg=';
+const goodCertificateHash = 'dGIBqqemUJMS8/nBUrOjnsBb6TUVqcJ89HlF/LJbANg=';
 
 /// Real TLS connections to local servers. The test CA stands in for a public
 /// CA, so its certificates pass normal validation.
