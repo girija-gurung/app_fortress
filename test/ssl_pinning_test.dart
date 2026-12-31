@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app_fortress/src/protection/ssl_pinning.dart';
 
@@ -101,54 +103,78 @@ qKqPq1vzpXqQnQKvzYKB
     });
   });
 
-  group('DER Parser', () {
-    test('parses simple DER SEQUENCE', () {
-      // DER encoding of: SEQUENCE { INTEGER 42 }
-      // 0x30 = SEQUENCE tag
-      // 0x03 = length (3 bytes)
-      // 0x02 = INTEGER tag
-      // 0x01 = length (1 byte)
-      // 0x2A = value (42)
-      final derData = Uint8List.fromList([0x30, 0x03, 0x02, 0x01, 0x2A]);
+  group('pins match OpenSSL', () {
+    // Computed with the OpenSSL command on CertificatePinGenerator.
+    const expected = {
+      'good': 'a4oFETwZOCHQKKDiN+OwVGlDsxN9yI7CW95TunNO+Zo=',
+      'other_key': 'UGbb71k0evsoWqO8fSXWyb/jUHGmkqYTebGW0IpWdzQ=',
+      'ec': 'nbW7oXN0etKJs1JoIVZ5hVXmRa/NVnY9yLXMdQeASjI=',
+    };
 
-      // This would be tested internally via SPKI extraction
-      // but we can verify the test certificate above works
-      expect(derData.length, equals(5));
+    expected.forEach((name, pin) {
+      test('for $name.pem with LF and CRLF line endings', () {
+        final lf = File('test/certs/$name.pem')
+            .readAsStringSync()
+            .replaceAll('\r\n', '\n');
+        expect(CertificatePinGenerator.fromPemCertificate(lf), pin);
+        expect(
+          CertificatePinGenerator.fromPemCertificate(
+            lf.replaceAll('\n', '\r\n'),
+          ),
+          pin,
+        );
+      });
     });
 
-    test('handles short form length encoding', () {
-      // Length 0-127 uses 1 byte
-      final derData = Uint8List.fromList([0x30, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00]);
-      expect(derData[1], lessThan(128)); // Short form
+    test('and truncated certificates are refused', () {
+      final der = base64.decode(
+        File('test/certs/good.pem')
+            .readAsLinesSync()
+            .where((line) => !line.startsWith('-----'))
+            .join(),
+      );
+      for (var length = 0; length < der.length; length++) {
+        expect(
+          CertificatePinGenerator.fromPemCertificate(
+            base64.encode(der.sublist(0, length)),
+          ),
+          isNull,
+          reason: 'truncated to $length bytes',
+        );
+      }
     });
+  });
 
-    test('handles long form length encoding', () {
-      // Length >= 128 uses multiple bytes
-      // 0x82 = long form, 2 bytes follow
-      // 0x01 0x00 = length 256
-      final derData = Uint8List.fromList([0x30, 0x82, 0x01, 0x00]);
-      expect(derData[1] & 0x80, greaterThan(0)); // Long form
+  group('fromAssetCertificates', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+
+    test('keeps a host pinned when its asset fails to load', () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMessageHandler('flutter/assets', (message) async {
+        final key = utf8.decode(message!.buffer
+            .asUint8List(message.offsetInBytes, message.lengthInBytes));
+        return key == 'present.pem'
+            ? ByteData.sublistView(Uint8List.fromList([9, 1, 2, 3]), 1)
+            : null;
+      });
+      addTearDown(
+        () => messenger.setMockMessageHandler('flutter/assets', null),
+      );
+
+      final config = await CertificatePinConfig.fromAssetCertificates(
+        pins: const {},
+        certificateAssetPaths: const {
+          'a.example.com': 'present.pem',
+          'b.example.com': 'missing.pem',
+        },
+      );
+      expect(config.legacyCertificates['a.example.com'], [1, 2, 3]);
+      expect(config.legacyCertificates['b.example.com'], isEmpty);
     });
   });
 
   group('Security Validation', () {
-    test('PIN format is base64 encoded SHA-256', () {
-      const testData = 'test public key data';
-      final bytes = utf8.encode(testData);
-
-      // Manually compute what the pin should be
-      final digest = base64.encode(Uint8List.fromList([
-        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-        0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
-        0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
-        0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F,
-      ]));
-
-      // Verify base64 decoding works
-      final decoded = base64.decode(digest);
-      expect(decoded.length, equals(32)); // SHA-256 hash size
-    });
-
     test('different public keys produce different pins', () {
       const pubKey1 = '''
 -----BEGIN PUBLIC KEY-----
