@@ -19,7 +19,7 @@ Production-grade multi-layer security for Flutter applications.
 | **Screen Protection** | Keeps the app out of screenshots and recordings | ✅ | ✅ (best effort) |
 | **Overlay Protection** | Blocks overlay attacks and screen-reading malware | ✅ | - |
 | **Accessibility Abuse Detection** | Untrusted accessibility services | ✅ | - |
-| **Signature Verification** | App tampering detection | ✅ | ✅ |
+| **Signature Verification** | App tampering detection | ✅ | Use App Attest |
 | **Native Security** | C/C++ security layer | ✅ | - |
 
 ## Table of Contents
