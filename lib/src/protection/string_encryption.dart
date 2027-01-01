@@ -2,7 +2,15 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 /// Encrypted string utilities to prevent static analysis
+///
+/// Uses authenticated encryption (HMAC-SHA256 in counter mode, then
+/// HMAC-SHA256 over the result), so altered text or a wrong key is rejected.
+///
+/// This hides strings from someone searching the app binary. It can't protect a
+/// key that ships in the same app: keep real secrets on your server.
 ///
 /// Usage:
 /// ```dart
@@ -15,27 +23,56 @@ import 'dart:typed_data';
 class EncryptedString {
   EncryptedString._();
 
+  // Not a base64 character, so text from before 1.1.0 never starts with this.
+  static const _prefix = 'v2.';
+  static const _saltLength = 16;
+  static const _tagLength = 32;
+
   /// Encrypt a string (use at build time)
   static String encrypt(String plaintext, String key) {
-    final keyBytes = _deriveKey(key);
-    final plaintextBytes = utf8.encode(plaintext);
-
+    _checkKey(key);
     final random = Random.secure();
-    final iv = Uint8List.fromList(
-      List.generate(16, (_) => random.nextInt(256)),
-    );
-
-    final encrypted = _xorEncrypt(plaintextBytes, keyBytes, iv);
-
-    final combined = Uint8List(iv.length + encrypted.length);
-    combined.setRange(0, iv.length, iv);
-    combined.setRange(iv.length, combined.length, encrypted);
-
-    return base64.encode(combined);
+    final salt = List.generate(_saltLength, (_) => random.nextInt(256));
+    final keys = _Keys(key, salt);
+    final body = [...salt, ...keys.applyKeyStream(utf8.encode(plaintext))];
+    return _prefix + base64.encode([...body, ...keys.tag(body)]);
   }
 
   /// Decrypt a string (use at runtime)
+  ///
+  /// Throws [FormatException] if [encrypted] was altered or [key] is wrong. Text
+  /// encrypted before 1.1.0 still decrypts, but without that check: encrypt it
+  /// again.
   static String decode(String encrypted, String key) {
+    _checkKey(key);
+    if (!encrypted.startsWith(_prefix)) return _decodeLegacy(encrypted, key);
+
+    final data = base64.decode(encrypted.substring(_prefix.length));
+    final bodyLength = data.length - _tagLength;
+    if (bodyLength < _saltLength) {
+      throw const FormatException('Failed to decrypt: too short');
+    }
+    final body = data.sublist(0, bodyLength);
+    final keys = _Keys(key, body.sublist(0, _saltLength));
+    if (!_equal(keys.tag(body), data.sublist(bodyLength))) {
+      throw const FormatException('Failed to decrypt: wrong key or altered');
+    }
+    return utf8.decode(keys.applyKeyStream(body.sublist(_saltLength)));
+  }
+
+  static void _checkKey(String key) {
+    if (key.isEmpty) throw ArgumentError.value(key, 'key', 'must not be empty');
+  }
+
+  static bool _equal(List<int> a, List<int> b) {
+    var difference = a.length ^ b.length;
+    for (var i = 0; i < a.length && i < b.length; i++) {
+      difference |= a[i] ^ b[i];
+    }
+    return difference == 0;
+  }
+
+  static String _decodeLegacy(String encrypted, String key) {
     try {
       final keyBytes = _deriveKey(key);
       final combined = base64.decode(encrypted);
@@ -78,6 +115,40 @@ class EncryptedString {
       next[i] = current[i] ^ key[i % key.length] ^ (i + 1);
     }
     return next;
+  }
+}
+
+/// Encryption and authentication keys for one message (HKDF-SHA256).
+///
+/// The random salt gives every message its own keys, so the counter can start at
+/// zero each time.
+class _Keys {
+  final Hmac _encryption;
+  final Hmac _authentication;
+
+  factory _Keys(String key, List<int> salt) {
+    final expand = Hmac(sha256, Hmac(sha256, salt).convert(utf8.encode(key)).bytes);
+    return _Keys._(
+      Hmac(sha256, expand.convert([...utf8.encode('encrypt'), 1]).bytes),
+      Hmac(sha256, expand.convert([...utf8.encode('authenticate'), 1]).bytes),
+    );
+  }
+
+  _Keys._(this._encryption, this._authentication);
+
+  List<int> tag(List<int> body) => _authentication.convert(body).bytes;
+
+  Uint8List applyKeyStream(List<int> data) {
+    final result = Uint8List(data.length);
+    var block = const <int>[];
+    for (var i = 0; i < data.length; i++) {
+      if (i % 32 == 0) {
+        final counter = ByteData(8)..setUint64(0, i ~/ 32);
+        block = _encryption.convert(counter.buffer.asUint8List()).bytes;
+      }
+      result[i] = data[i] ^ block[i % 32];
+    }
+    return result;
   }
 }
 

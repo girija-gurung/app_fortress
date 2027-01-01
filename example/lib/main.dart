@@ -109,6 +109,8 @@ class _HomePageState extends State<HomePage> {
   SecurityStatus? _status;
   DeviceSecurityInfo? _deviceInfo;
   bool _isLoading = false;
+  bool _screenProtection = false;
+  bool _overlayProtection = false;
 
   @override
   void initState() {
@@ -175,7 +177,8 @@ class _HomePageState extends State<HomePage> {
         d.isProxyEnabled ||
         d.isVpnActive ||
         d.isDeveloperOptionsEnabled ||
-        d.isAdbEnabled;
+        d.isAdbEnabled ||
+        d.isUntrustedAccessibilityServiceEnabled;
   }
 
   Widget _buildStatusCard() {
@@ -284,6 +287,8 @@ class _HomePageState extends State<HomePage> {
                 'Developer Options',
                 _deviceInfo?.isDeveloperOptionsEnabled ?? false),
             _buildCheckItem('USB Debugging (ADB)', _deviceInfo?.isAdbEnabled ?? false),
+            _buildCheckItem('Untrusted Accessibility Service',
+                _deviceInfo?.isUntrustedAccessibilityServiceEnabled ?? false),
           ],
         ),
       ),
@@ -408,6 +413,26 @@ class _HomePageState extends State<HomePage> {
               Icons.flash_on,
               Colors.blue,
               _quickCheck,
+            ),
+            SwitchListTile(
+              title: const Text('Screen protection'),
+              value: _screenProtection,
+              onChanged: (on) async {
+                on
+                    ? await AppFortress.enableScreenProtection()
+                    : await AppFortress.disableScreenProtection();
+                setState(() => _screenProtection = on);
+              },
+            ),
+            SwitchListTile(
+              title: const Text('Overlay protection (Android)'),
+              value: _overlayProtection,
+              onChanged: (on) async {
+                final applied = on
+                    ? await AppFortress.enableOverlayProtection()
+                    : await AppFortress.disableOverlayProtection();
+                setState(() => _overlayProtection = on && applied);
+              },
             ),
           ],
         ),

@@ -6,10 +6,12 @@
  * - ptrace(PTRACE_TRACEME) check
  * - Frida/Xposed/Substrate artifacts in memory maps
  * - Frida server port connection
+ * - Frida's code and threads, which survive renaming its library or port
  */
 
 #include "debugger_detection.h"
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <link.h>
 #include <netinet/in.h>
 #include <stdio.h>
@@ -131,6 +133,97 @@ static int check_maps_for_hooks(void) {
 }
 
 /**
+ * A string that Frida's own code needs. Built at runtime, so that this library
+ * doesn't contain it.
+ */
+static void frida_marker(char out[10]) {
+  snprintf(out, 10, "%s:%s", "frida", "rpc");
+}
+
+static int is_system_library(const char *path) {
+  const char *prefixes[] = {"/system", "/apex/", "/vendor/", "/product/",
+                            "/odm/",   "[",      NULL};
+  for (int i = 0; prefixes[i] != NULL; i++) {
+    if (strncmp(path, prefixes[i], strlen(prefixes[i])) == 0)
+      return 1;
+  }
+  return strncmp(path, "linux-vdso", 10) == 0 || strncmp(path, "linux-gate", 10) == 0;
+}
+
+static int marker_callback(struct dl_phdr_info *info, size_t size, void *data) {
+  if (info->dlpi_name == NULL || is_system_library(info->dlpi_name))
+    return 0;
+
+  char marker[10];
+  frida_marker(marker);
+  for (int i = 0; i < info->dlpi_phnum; i++) {
+    const ElfW(Phdr) *segment = &info->dlpi_phdr[i];
+    if (segment->p_type != PT_LOAD || !(segment->p_flags & PF_R) ||
+        (segment->p_flags & PF_W))
+      continue;
+    if (memmem((const void *)(info->dlpi_addr + segment->p_vaddr),
+               segment->p_filesz, marker, strlen(marker)) != NULL) {
+      LOGI("Frida code detected in: %s", info->dlpi_name);
+      *(int *)data = DETECTION_TRUE;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static int count_callback(struct dl_phdr_info *info, size_t size, void *data) {
+  *(unsigned long long *)data = info->dlpi_adds;
+  return 1;
+}
+
+/**
+ * Check the app's own libraries for Frida's code. Skipped if nothing was loaded
+ * since the last clean scan.
+ */
+static int check_frida_code(void) {
+  static _Atomic unsigned long long clean_at = 0;
+  unsigned long long loads = 0;
+  dl_iterate_phdr(count_callback, &loads);
+  if (loads != 0 && loads == clean_at)
+    return DETECTION_FALSE;
+
+  int found = DETECTION_FALSE;
+  dl_iterate_phdr(marker_callback, &found);
+  if (!found)
+    clean_at = loads;
+  return found;
+}
+
+/**
+ * Check for the thread that runs Frida scripts
+ */
+static int check_frida_threads(void) {
+  DIR *tasks = opendir("/proc/self/task");
+  if (tasks == NULL)
+    return DETECTION_FALSE;
+
+  int found = DETECTION_FALSE;
+  struct dirent *entry;
+  while (!found && (entry = readdir(tasks)) != NULL) {
+    char path[300];
+    snprintf(path, sizeof(path), "/proc/self/task/%s/comm", entry->d_name);
+    FILE *f = fopen(path, "r");
+    if (f == NULL)
+      continue;
+    char name[32] = "";
+    if (fgets(name, sizeof(name), f) != NULL &&
+        (strncmp(name, "gum-js-loop", 11) == 0 ||
+         strncmp(name, "frida", 5) == 0)) {
+      LOGI("Frida thread detected: %s", name);
+      found = DETECTION_TRUE;
+    }
+    fclose(f);
+  }
+  closedir(tasks);
+  return found;
+}
+
+/**
  * Checks specifically for active debuggers (TracerPid)
  * Note: checks for PTRACE_TRACEME are excluded here to avoid false positives
  * with strict SELinux policies on some devices.
@@ -151,6 +244,10 @@ int detect_hooking_framework(void) {
   if (check_frida_port())
     return DETECTION_TRUE;
   if (check_maps_for_hooks())
+    return DETECTION_TRUE;
+  if (check_frida_threads())
+    return DETECTION_TRUE;
+  if (check_frida_code())
     return DETECTION_TRUE;
 
   return DETECTION_FALSE;

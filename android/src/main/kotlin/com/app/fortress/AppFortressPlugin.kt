@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.view.View
 import android.view.WindowManager
 import android.util.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -22,6 +23,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.google.android.play.core.integrity.IntegrityTokenRequest
 import com.google.android.play.core.integrity.IntegrityManagerFactory
+import com.google.android.play.core.integrity.StandardIntegrityException
+import com.google.android.play.core.integrity.StandardIntegrityManager.PrepareIntegrityTokenRequest
+import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenProvider
+import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenRequest
+import com.google.android.play.core.integrity.model.StandardIntegrityErrorCode
 import com.app.fortress.security.*
 import java.security.MessageDigest
 import android.os.Build
@@ -38,6 +44,7 @@ import android.os.Build
  *   -> ProxyDetector (Domain Logic)
  *   -> VpnDetector (Domain Logic)
  *   -> DebuggerDetector (Domain Logic)
+ *   -> AccessibilityServiceDetector (Domain Logic)
  *   -> Native C Layer (Low-level Checks)
  */
 class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
@@ -47,6 +54,8 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private var activity: Activity? = null
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var nativeLibLoaded = false
+    private var screenProtectionEnabled = false
+    private var overlayProtectionEnabled = false
 
     // Detectors
     private lateinit var emulatorDetector: EmulatorDetector
@@ -55,6 +64,8 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private lateinit var vpnDetector: VpnDetector
     private lateinit var debuggerDetector: DebuggerDetector
     private lateinit var developerOptionsDetector: DeveloperOptionsDetector
+    private lateinit var accessibilityServiceDetector: AccessibilityServiceDetector
+    private var integrityTokenProvider: StandardIntegrityTokenProvider? = null
 
     companion object {
         private const val TAG = "AppFortress"
@@ -93,6 +104,9 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         proxyDetector = ProxyDetector(context) { nativeCheck { nativeIsProxyEnabled() } }
         vpnDetector = VpnDetector(context) { nativeCheck { nativeIsVpnActive() } }
         developerOptionsDetector = DeveloperOptionsDetector(context)
+        accessibilityServiceDetector = AccessibilityServiceDetector(context) { packageName ->
+            getInstallSource(packageName) in TRUSTED_INSTALLERS
+        }
         debuggerDetector = DebuggerDetector(
             context,
             nativeCheck = { nativeCheck { nativeIsDebuggerAttached() } },
@@ -109,6 +123,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         when (call.method) {
             "configure" -> {
                 cloudProjectNumber = (call.argument<Number>("cloudProjectNumber"))?.toLong() ?: 0L
+                integrityTokenProvider = null
                 result.success(true)
             }
             "requestAttestation" -> {
@@ -117,6 +132,15 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                     requestAttestation(nonce, result)
                 } else {
                     result.error("INVALID_ARGUMENT", "Nonce is required", null)
+                }
+            }
+            "prepareIntegrityToken" -> withIntegrityTokenProvider(result) { result.success(null) }
+            "requestIntegrityToken" -> {
+                val requestHash = call.argument<String>("requestHash")
+                if (requestHash != null) {
+                    requestIntegrityToken(requestHash, result)
+                } else {
+                    result.error("INVALID_ARGUMENT", "Request hash is required", null)
                 }
             }
             "getDeviceSecurityInfo", "runFullSecurityCheck" -> {
@@ -150,11 +174,16 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             "isVpnActive" -> result.success(vpnDetector.isVpnActive())
             "enableScreenProtection" -> result.success(setScreenProtection(true))
             "disableScreenProtection" -> result.success(setScreenProtection(false))
+            "enableOverlayProtection" -> result.success(setOverlayProtection(true))
+            "disableOverlayProtection" -> result.success(setOverlayProtection(false))
+            "getUntrustedAccessibilityServices" ->
+                result.success(accessibilityServiceDetector.untrustedServices())
             else -> result.notImplemented()
         }
     }
 
     private fun setScreenProtection(enabled: Boolean): Boolean {
+        screenProtectionEnabled = enabled
         val currentActivity = activity ?: return false
         return try {
             if (enabled) {
@@ -166,6 +195,74 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to toggle screen protection", e)
             false
+        }
+    }
+
+    private fun setOverlayProtection(enabled: Boolean): Boolean {
+        overlayProtectionEnabled = enabled
+        val window = activity?.window ?: return false
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.setHideOverlayWindows(enabled)
+            }
+            window.decorView.filterTouchesWhenObscured = enabled
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                window.decorView.setAccessibilityDataSensitive(
+                    if (enabled) View.ACCESSIBILITY_DATA_SENSITIVE_YES
+                    else View.ACCESSIBILITY_DATA_SENSITIVE_AUTO
+                )
+            }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to toggle overlay protection", e)
+            false
+        }
+    }
+
+    /** Window settings are lost when Android recreates the activity. */
+    private fun attachActivity(newActivity: Activity) {
+        activity = newActivity
+        if (screenProtectionEnabled) setScreenProtection(true)
+        if (overlayProtectionEnabled) setOverlayProtection(true)
+    }
+
+    private fun withIntegrityTokenProvider(
+        result: Result,
+        onReady: (StandardIntegrityTokenProvider) -> Unit
+    ) {
+        integrityTokenProvider?.let { return onReady(it) }
+        if (cloudProjectNumber == 0L) {
+            result.error("CONFIG_ERROR", "Cloud Project Number not configured", null)
+            return
+        }
+        val request = PrepareIntegrityTokenRequest.builder()
+            .setCloudProjectNumber(cloudProjectNumber)
+            .build()
+        IntegrityManagerFactory.createStandard(context)
+            .prepareIntegrityToken(request)
+            .addOnSuccessListener { provider ->
+                integrityTokenProvider = provider
+                onReady(provider)
+            }
+            .addOnFailureListener { e -> result.error("ATTESTATION_FAILED", e.message, null) }
+    }
+
+    private fun requestIntegrityToken(requestHash: String, result: Result, retry: Boolean = true) {
+        withIntegrityTokenProvider(result) { provider ->
+            val request = StandardIntegrityTokenRequest.builder().setRequestHash(requestHash).build()
+            provider.request(request)
+                .addOnSuccessListener { response -> result.success(response.token()) }
+                .addOnFailureListener { e ->
+                    // A provider expires after some hours.
+                    val expired = e is StandardIntegrityException &&
+                        e.errorCode == StandardIntegrityErrorCode.INTEGRITY_TOKEN_PROVIDER_INVALID
+                    if (expired && retry) {
+                        integrityTokenProvider = null
+                        requestIntegrityToken(requestHash, result, retry = false)
+                    } else {
+                        result.error("ATTESTATION_FAILED", e.message, null)
+                    }
+                }
         }
     }
 
@@ -221,6 +318,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             val isVpnActive = vpnDetector.isVpnActive()
             val isDeveloperOptionsEnabled = developerOptionsDetector.isDeveloperOptionsEnabled()
             val isAdbEnabled = developerOptionsDetector.isAdbEnabled()
+            val untrustedAccessibilityServices = accessibilityServiceDetector.untrustedServices()
 
             // Run all checks using delegated detectors
             if (isRooted) {
@@ -271,6 +369,17 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                     )
                 )
             }
+            if (untrustedAccessibilityServices.isNotEmpty()) {
+                threats.add(
+                    mapOf(
+                        "code" to "UNTRUSTED_ACCESSIBILITY_SERVICE",
+                        "severity" to "high",
+                        "blocking" to false,
+                        "message" to "Untrusted accessibility service enabled: " +
+                            untrustedAccessibilityServices.joinToString()
+                    )
+                )
+            }
 
             val installer = getInstallSource()
             if (installer !in TRUSTED_INSTALLERS && installer != "unknown") {
@@ -304,6 +413,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                 "isVpnActive" to isVpnActive,
                 "isDeveloperOptionsEnabled" to isDeveloperOptionsEnabled,
                 "isAdbEnabled" to isAdbEnabled,
+                "isUntrustedAccessibilityServiceEnabled" to untrustedAccessibilityServices.isNotEmpty(),
                 "installSource" to installer,
                 "isFromTrustedSource" to (installer in TRUSTED_INSTALLERS),
                 "signatureSha256" to getSignatureSha256(),
@@ -394,14 +504,14 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         }
     }
 
-    private fun getInstallSource(): String {
+    private fun getInstallSource(packageName: String = context.packageName): String {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                context.packageManager.getInstallSourceInfo(context.packageName)
+                context.packageManager.getInstallSourceInfo(packageName)
                     .installingPackageName ?: "unknown"
             } else {
                 @Suppress("DEPRECATION")
-                context.packageManager.getInstallerPackageName(context.packageName) ?: "unknown"
+                context.packageManager.getInstallerPackageName(packageName) ?: "unknown"
             }
         } catch (_: Exception) {
             "unknown"
@@ -428,7 +538,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
-        activity = binding.activity
+        attachActivity(binding.activity)
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
@@ -436,7 +546,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
-        activity = binding.activity
+        attachActivity(binding.activity)
     }
 
     override fun onDetachedFromActivity() {

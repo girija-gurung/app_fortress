@@ -11,15 +11,12 @@
 #include "proxy_detection.h"
 #include "root_detection.h"
 #include "vpn_detection.h"
-#include <sys/ptrace.h>
 
 // ============================================================================
 // JNI INITIALIZATION
 // ============================================================================
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
-  // Early anti-debug: attempt self-trace
-  ptrace(PTRACE_TRACEME, 0, NULL, NULL);
   return JNI_VERSION_1_6;
 }
 

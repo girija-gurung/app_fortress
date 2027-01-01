@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'app_fortress_platform_interface.dart';
+import 'models/app_attest_key.dart';
 import 'models/attestation_result.dart';
 import 'models/device_security_info.dart';
 import 'models/security_config.dart';
@@ -45,6 +46,53 @@ class MethodChannelAppFortress extends AppFortressPlatform {
       }
 
       return AttestationResult.fromMap(Map<String, dynamic>.from(result));
+    } on PlatformException catch (e) {
+      throw AttestationException(
+        code: e.code,
+        message: e.message ?? 'Attestation failed',
+      );
+    }
+  }
+
+  @override
+  Future<void> prepareIntegrityToken() =>
+      _attest<Object?>('prepareIntegrityToken');
+
+  @override
+  Future<String> requestIntegrityToken({required String requestHash}) async =>
+      (await _attest<String>('requestIntegrityToken', {
+        'requestHash': requestHash,
+      }))!;
+
+  @override
+  Future<AppAttestKey> createAppAttestKey({required String challenge}) async {
+    final key = (await _attest<Map<dynamic, dynamic>>('createAppAttestKey', {
+      'challenge': challenge,
+    }))!;
+    return AppAttestKey(
+      keyId: key['keyId'] as String,
+      attestation: key['attestation'] as String,
+    );
+  }
+
+  @override
+  Future<String> signWithAppAttestKey({
+    required String keyId,
+    required Uint8List clientDataHash,
+  }) async =>
+      (await _attest<String>('signWithAppAttestKey', {
+        'keyId': keyId,
+        'clientDataHash': clientDataHash,
+      }))!;
+
+  Future<T?> _attest<T>(String method, [Map<String, Object?>? args]) async {
+    try {
+      return await methodChannel.invokeMethod<T>(method, args);
+    } on MissingPluginException {
+      throw AttestationException(
+        code: 'UNSUPPORTED_PLATFORM',
+        message: '$method is not available on this platform',
+      );
     } on PlatformException catch (e) {
       throw AttestationException(
         code: e.code,
@@ -131,6 +179,26 @@ class MethodChannelAppFortress extends AppFortressPlatform {
   Future<bool> disableScreenProtection() async {
     return await methodChannel.invokeMethod<bool>('disableScreenProtection') ??
         false;
+  }
+
+  @override
+  Future<bool> enableOverlayProtection() async {
+    return await methodChannel.invokeMethod<bool>('enableOverlayProtection') ??
+        false;
+  }
+
+  @override
+  Future<bool> disableOverlayProtection() async {
+    return await methodChannel.invokeMethod<bool>('disableOverlayProtection') ??
+        false;
+  }
+
+  @override
+  Future<List<String>> getUntrustedAccessibilityServices() async {
+    return await methodChannel.invokeListMethod<String>(
+          'getUntrustedAccessibilityServices',
+        ) ??
+        [];
   }
 
   @override
