@@ -1,30 +1,52 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:app_fortress_example/main.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:app_fortress_example/main.dart';
-
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  const channel = MethodChannel('com.app.fortress/security');
+
+  void mockSecurityCheck(Map<String, Object> status) {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return switch (call.method) {
+        'runFullSecurityCheck' => status,
+        'getDeviceSecurityInfo' => <String, Object>{'platform': 'test'},
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  }
+
+  testWidgets('opens the dashboard when the security check passes',
+      (tester) async {
+    mockSecurityCheck({'isSecure': true, 'threats': <Object>[]});
+
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('SECURE'), findsOneWidget);
+    expect(find.text('Security Checks'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets('hides the dashboard when a threat blocks the app',
+      (tester) async {
+    mockSecurityCheck({
+      'isSecure': false,
+      'threats': [
+        {
+          'code': 'ROOT_DETECTED',
+          'message': 'Device is rooted',
+          'severity': 'critical',
+          'isBlocking': true,
+        },
+      ],
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Device is rooted'), findsWidgets);
+    expect(find.text('Security Checks'), findsNothing);
   });
 }
