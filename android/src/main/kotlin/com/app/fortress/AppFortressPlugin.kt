@@ -73,6 +73,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         var cloudProjectNumber: Long = 0L
 
         // Trusted install sources
+        // Each one needs a <package> entry in the manifest's <queries>.
         private val TRUSTED_INSTALLERS = setOf(
             "com.android.vending", "com.amazon.venezia", "com.huawei.appmarket",
             "com.sec.android.app.samsungapps", "com.oppo.market", "com.xiaomi.mipicks"
@@ -202,15 +203,16 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         overlayProtectionEnabled = enabled
         val window = activity?.window ?: return false
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                window.setHideOverlayWindows(enabled)
-            }
+            // First, because hiding overlays fails if the app removed its permission.
             window.decorView.filterTouchesWhenObscured = enabled
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 window.decorView.setAccessibilityDataSensitive(
                     if (enabled) View.ACCESSIBILITY_DATA_SENSITIVE_YES
                     else View.ACCESSIBILITY_DATA_SENSITIVE_AUTO
                 )
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.setHideOverlayWindows(enabled)
             }
             true
         } catch (e: Exception) {

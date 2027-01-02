@@ -54,6 +54,15 @@
         <intent>
             <action android:name="android.accessibilityservice.AccessibilityService" />
         </intent>
+
+        <!-- Trusted stores. Android hides the installer of an app if it isn't
+             visible. Keep in sync with TRUSTED_INSTALLERS. -->
+        <package android:name="com.android.vending" />
+        <package android:name="com.amazon.venezia" />
+        <package android:name="com.huawei.appmarket" />
+        <package android:name="com.sec.android.app.samsungapps" />
+        <package android:name="com.oppo.market" />
+        <package android:name="com.xiaomi.mipicks" />
     </queries>
 
 </manifest>

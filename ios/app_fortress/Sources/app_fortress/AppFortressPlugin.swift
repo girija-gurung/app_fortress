@@ -169,6 +169,10 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     /// field's secure layer. If a future iOS changes that layer, the window is left
     /// alone and only the capture mask protects it.
     private func applySecureLayer() {
+        // The app's window was replaced, for example when iOS reconnects its scene.
+        if secureField != nil, securedWindow?.windowScene == nil {
+            removeSecureLayer()
+        }
         guard secureField == nil,
               let window = appWindow(),
               let parent = window.layer.superlayer else { return }

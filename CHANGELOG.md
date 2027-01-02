@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* SSL pinning is now enforced on every connection to a pinned host. Before, pins were only checked when a certificate had already failed normal validation, so a trusted certificate with the wrong key was accepted.
+  * **Behavior change: check your pins before you update.** A wrong pin had no effect before and now blocks every connection to that host.
+  * **Generate pins again** if they came from `CertificatePinGenerator.fromPemCertificate()`. It hashed only part of the key, so its pins were never valid. Pins made with the OpenSSL command stay the same.
+  * **Behavior change:** a matching pin or certificate no longer replaces normal validation. For a private CA or a self-signed certificate, pass a `SecurityContext` that trusts it.
+  * **Behavior change:** plain HTTP to a pinned host is rejected, connections are always direct, and `allowOnFailure` is ignored in release builds.
+  * Added `blockUnpinnedHosts`, `blockPlainHttp` and `onPinMismatch`.
 * iOS: Swift Package Manager support. CocoaPods continues to work.
 * iOS: `isVpnActive` now detects VPN apps that use a `utun` interface (WireGuard, OpenVPN and other NetworkExtension apps); they were always skipped before.
 * iOS: `isVpnActive` no longer reports the carrier tunnel used by Wi-Fi calling and VoLTE when it carries the cellular address.
