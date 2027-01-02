@@ -185,7 +185,8 @@ class AppFortress {
   /// Disable screenshot and screen-recording protection.
   ///
   /// Returns false, and keeps protection on, while a `ScreenProtectionScope` is
-  /// mounted.
+  /// mounted. On Android the same applies while a PIN view is shown: protection
+  /// then ends when that view closes.
   static Future<bool> disableScreenProtection() {
     return ScreenProtection.disableAppWide();
   }
