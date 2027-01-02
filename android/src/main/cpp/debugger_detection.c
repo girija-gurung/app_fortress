@@ -14,6 +14,7 @@
 #include <dirent.h>
 #include <link.h>
 #include <netinet/in.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -172,13 +173,15 @@ static int marker_callback(struct dl_phdr_info *info, size_t size, void *data) {
 }
 
 static int count_callback(struct dl_phdr_info *info, size_t size, void *data) {
-  *(unsigned long long *)data = info->dlpi_adds;
+  // Android 10 and older don't fill in dlpi_adds.
+  if (size >= offsetof(struct dl_phdr_info, dlpi_adds) + sizeof(info->dlpi_adds))
+    *(unsigned long long *)data = info->dlpi_adds;
   return 1;
 }
 
 /**
  * Check the app's own libraries for Frida's code. Skipped if nothing was loaded
- * since the last clean scan.
+ * since the last clean scan, which only Android 11 and newer can tell.
  */
 static int check_frida_code(void) {
   static _Atomic unsigned long long clean_at = 0;
