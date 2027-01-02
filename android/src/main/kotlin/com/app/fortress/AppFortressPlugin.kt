@@ -57,9 +57,6 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private var screenProtectionEnabled = false
     private var overlayProtectionEnabled = false
 
-    // PIN module: its own channel and views (com.app.fortress.pin)
-    private val pinChannel = com.app.fortress.pin.flutter.PinChannel()
-
     // Detectors
     private lateinit var emulatorDetector: EmulatorDetector
     private lateinit var rootDetector: RootDetector
@@ -88,7 +85,6 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         context = binding.applicationContext
         loadNativeLibrary()
         initializeDetectors()
-        pinChannel.attach(binding)
     }
 
     private fun loadNativeLibrary() {
@@ -120,7 +116,6 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
-        pinChannel.detach()
         scope.cancel()
     }
 

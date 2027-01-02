@@ -51,9 +51,6 @@ export 'src/models/security_config.dart';
 export 'src/protection/ssl_pinning.dart';
 export 'src/protection/string_encryption.dart';
 
-// PIN module (native PIN capture, encryption and PIN View)
-export 'src/pin/fortress_pin.dart';
-
 // Widgets
 export 'src/widgets/security_gate.dart';
 export 'src/widgets/screen_protection_scope.dart';
