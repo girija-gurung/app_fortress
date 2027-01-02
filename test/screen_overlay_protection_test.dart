@@ -67,8 +67,9 @@ void main() {
       expect(protected, isFalse);
     });
 
-    testWidgets('app-wide disable does not expose a mounted page',
-        (tester) async {
+    testWidgets('app-wide disable does not expose a mounted page', (
+      tester,
+    ) async {
       await tester.pumpWidget(page);
       expect(await AppFortress.disableScreenProtection(), isFalse);
       expect(protected, isTrue);
@@ -124,9 +125,8 @@ void main() {
 
   test('getUntrustedAccessibilityServices returns package names', () async {
     services = ['com.evil.reader'];
-    expect(
-      await AppFortress.getUntrustedAccessibilityServices(),
-      ['com.evil.reader'],
-    );
+    expect(await AppFortress.getUntrustedAccessibilityServices(), [
+      'com.evil.reader',
+    ]);
   });
 }

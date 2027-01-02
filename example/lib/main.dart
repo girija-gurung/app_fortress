@@ -283,10 +283,10 @@ class _HomePageState extends State<HomePage> {
             _buildCheckItem(
                 'Proxy Enabled', _deviceInfo?.isProxyEnabled ?? false),
             _buildCheckItem('VPN Active', _deviceInfo?.isVpnActive ?? false),
-            _buildCheckItem(
-                'Developer Options',
+            _buildCheckItem('Developer Options',
                 _deviceInfo?.isDeveloperOptionsEnabled ?? false),
-            _buildCheckItem('USB Debugging (ADB)', _deviceInfo?.isAdbEnabled ?? false),
+            _buildCheckItem(
+                'USB Debugging (ADB)', _deviceInfo?.isAdbEnabled ?? false),
             _buildCheckItem('Untrusted Accessibility Service',
                 _deviceInfo?.isUntrustedAccessibilityServiceEnabled ?? false),
           ],

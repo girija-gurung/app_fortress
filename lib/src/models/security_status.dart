@@ -22,7 +22,8 @@ class SecurityStatus {
 
   /// Whether a warning should be shown
   bool get shouldWarn => threats.any(
-      (t) => !t.isBlocking && t.severity.index >= ThreatSeverity.medium.index);
+    (t) => !t.isBlocking && t.severity.index >= ThreatSeverity.medium.index,
+  );
 
   /// Get blocking threats
   List<SecurityThreat> get blockingThreats =>
@@ -36,8 +37,9 @@ class SecurityStatus {
 
   static SecurityThreat? _highest(List<SecurityThreat> threats) {
     if (threats.isEmpty) return null;
-    return threats
-        .reduce((a, b) => a.severity.index > b.severity.index ? a : b);
+    return threats.reduce(
+      (a, b) => a.severity.index > b.severity.index ? a : b,
+    );
   }
 
   factory SecurityStatus.fromMap(Map<String, dynamic> map) {

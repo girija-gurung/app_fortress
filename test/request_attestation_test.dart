@@ -19,9 +19,8 @@ void main() {
 
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-  Matcher throwsCode(String code) => throwsA(
-        isA<AttestationException>().having((e) => e.code, 'code', code),
-      );
+  Matcher throwsCode(String code) =>
+      throwsA(isA<AttestationException>().having((e) => e.code, 'code', code));
 
   test('requestIntegrityToken sends the hash and returns the token', () async {
     answer((_) => 'token');

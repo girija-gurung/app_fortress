@@ -153,11 +153,8 @@ class PinnedHttpClient {
 /// [serverPin] is the SPKI pin of the certificate the server sent, or null if it
 /// can't be read. [issuer] is that certificate's issuer. Together they show
 /// whether the certificate was renewed or the connection was intercepted.
-typedef PinMismatchCallback = void Function(
-  String host,
-  String? serverPin,
-  String? issuer,
-);
+typedef PinMismatchCallback =
+    void Function(String host, String? serverPin, String? issuer);
 
 /// Global HttpOverrides implementation for SSL pinning.
 ///
@@ -452,11 +449,12 @@ class _PinnedCertificateValidator {
   final PinMismatchCallback? _onPinMismatch;
   final Set<String> _reportedHosts = {};
 
-  _PinnedCertificateValidator(CertificatePinConfig config,
-      [this._onPinMismatch])
-      : _allowOnFailure = config.allowOnFailure && !kReleaseMode,
-        _blockUnpinnedHosts = config.blockUnpinnedHosts,
-        blockPlainHttp = config.blockPlainHttp {
+  _PinnedCertificateValidator(
+    CertificatePinConfig config, [
+    this._onPinMismatch,
+  ]) : _allowOnFailure = config.allowOnFailure && !kReleaseMode,
+       _blockUnpinnedHosts = config.blockUnpinnedHosts,
+       blockPlainHttp = config.blockPlainHttp {
     config.pins.forEach((host, pins) {
       _pins
           .putIfAbsent(_normalizeHost(host), () => {})

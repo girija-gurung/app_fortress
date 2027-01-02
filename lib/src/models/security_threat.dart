@@ -1,10 +1,5 @@
 /// Severity levels for security threats
-enum ThreatSeverity {
-  low,
-  medium,
-  high,
-  critical,
-}
+enum ThreatSeverity { low, medium, high, critical }
 
 /// Represents a detected security threat
 class SecurityThreat {

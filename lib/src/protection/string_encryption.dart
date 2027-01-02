@@ -127,7 +127,10 @@ class _Keys {
   final Hmac _authentication;
 
   factory _Keys(String key, List<int> salt) {
-    final expand = Hmac(sha256, Hmac(sha256, salt).convert(utf8.encode(key)).bytes);
+    final expand = Hmac(
+      sha256,
+      Hmac(sha256, salt).convert(utf8.encode(key)).bytes,
+    );
     return _Keys._(
       Hmac(sha256, expand.convert([...utf8.encode('encrypt'), 1]).bytes),
       Hmac(sha256, expand.convert([...utf8.encode('authenticate'), 1]).bytes),

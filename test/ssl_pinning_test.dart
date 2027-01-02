@@ -95,7 +95,9 @@ qKqPq1vzpXqQnQKvzYKB
 
     test('production config blocks failures', () {
       final config = CertificatePinConfig.production(
-        pins: {'example.com': ['test_pin']},
+        pins: {
+          'example.com': ['test_pin'],
+        },
       );
 
       expect(config.allowOnFailure, isFalse);
@@ -113,9 +115,9 @@ qKqPq1vzpXqQnQKvzYKB
 
     expected.forEach((name, pin) {
       test('for $name.pem with LF and CRLF line endings', () {
-        final lf = File('test/certs/$name.pem')
-            .readAsStringSync()
-            .replaceAll('\r\n', '\n');
+        final lf = File(
+          'test/certs/$name.pem',
+        ).readAsStringSync().replaceAll('\r\n', '\n');
         expect(CertificatePinGenerator.fromPemCertificate(lf), pin);
         expect(
           CertificatePinGenerator.fromPemCertificate(
@@ -128,10 +130,9 @@ qKqPq1vzpXqQnQKvzYKB
 
     test('and truncated certificates are refused', () {
       final der = base64.decode(
-        File('test/certs/good.pem')
-            .readAsLinesSync()
-            .where((line) => !line.startsWith('-----'))
-            .join(),
+        File(
+          'test/certs/good.pem',
+        ).readAsLinesSync().where((line) => !line.startsWith('-----')).join(),
       );
       for (var length = 0; length < der.length; length++) {
         expect(
@@ -152,8 +153,12 @@ qKqPq1vzpXqQnQKvzYKB
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMessageHandler('flutter/assets', (message) async {
-        final key = utf8.decode(message!.buffer
-            .asUint8List(message.offsetInBytes, message.lengthInBytes));
+        final key = utf8.decode(
+          message!.buffer.asUint8List(
+            message.offsetInBytes,
+            message.lengthInBytes,
+          ),
+        );
         return key == 'present.pem'
             ? ByteData.sublistView(Uint8List.fromList([9, 1, 2, 3]), 1)
             : null;

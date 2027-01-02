@@ -66,9 +66,7 @@ class AppFortress {
   ///
   /// [nonce] - Server-generated nonce for replay protection
   /// Returns attestation token to send to your server for verification
-  static Future<AttestationResult> requestAttestation({
-    required String nonce,
-  }) {
+  static Future<AttestationResult> requestAttestation({required String nonce}) {
     return _platform.requestAttestation(nonce: nonce);
   }
 
@@ -242,89 +240,107 @@ class AppFortress {
 
     // Root detection - blocked unless allowRootedDevices is true
     if (results[0]) {
-      threats.add(SecurityThreat(
-        code: ThreatCodes.rootDetected,
-        severity: ThreatSeverity.high,
-        message: 'Device root access detected',
-        isBlocking: !_config.allowRootedDevices,
-      ));
+      threats.add(
+        SecurityThreat(
+          code: ThreatCodes.rootDetected,
+          severity: ThreatSeverity.high,
+          message: 'Device root access detected',
+          isBlocking: !_config.allowRootedDevices,
+        ),
+      );
     }
 
     // Emulator detection - blocked unless allowEmulators is true
     if (results[1]) {
-      threats.add(SecurityThreat(
-        code: ThreatCodes.emulatorDetected,
-        severity: ThreatSeverity.medium,
-        message: 'Running on emulator/simulator',
-        isBlocking: !_config.allowEmulators,
-      ));
+      threats.add(
+        SecurityThreat(
+          code: ThreatCodes.emulatorDetected,
+          severity: ThreatSeverity.medium,
+          message: 'Running on emulator/simulator',
+          isBlocking: !_config.allowEmulators,
+        ),
+      );
     }
 
     // Debugger detection - blocked if blockOnDebugger is true
     if (results[2]) {
-      threats.add(SecurityThreat(
-        code: ThreatCodes.debuggerDetected,
-        severity: ThreatSeverity.critical,
-        message: 'Debugger attached to process',
-        isBlocking: _config.blockOnDebugger,
-      ));
+      threats.add(
+        SecurityThreat(
+          code: ThreatCodes.debuggerDetected,
+          severity: ThreatSeverity.critical,
+          message: 'Debugger attached to process',
+          isBlocking: _config.blockOnDebugger,
+        ),
+      );
     }
 
     // Hooking detection - blocked if blockOnHooking is true
     if (results[3]) {
-      threats.add(SecurityThreat(
-        code: ThreatCodes.hookingDetected,
-        severity: ThreatSeverity.critical,
-        message: 'Hooking framework detected',
-        isBlocking: _config.blockOnHooking,
-      ));
+      threats.add(
+        SecurityThreat(
+          code: ThreatCodes.hookingDetected,
+          severity: ThreatSeverity.critical,
+          message: 'Hooking framework detected',
+          isBlocking: _config.blockOnHooking,
+        ),
+      );
     }
 
     // Proxy detection - blocked if blockOnProxy is true
     if (results[4]) {
-      threats.add(SecurityThreat(
-        code: ThreatCodes.proxyDetected,
-        severity: ThreatSeverity.high,
-        message: 'HTTP proxy is configured (potential MITM)',
-        isBlocking: _config.blockOnProxy,
-      ));
+      threats.add(
+        SecurityThreat(
+          code: ThreatCodes.proxyDetected,
+          severity: ThreatSeverity.high,
+          message: 'HTTP proxy is configured (potential MITM)',
+          isBlocking: _config.blockOnProxy,
+        ),
+      );
     }
 
     // VPN detection - blocked if blockOnVpn is true
     if (results[5]) {
-      threats.add(SecurityThreat(
-        code: ThreatCodes.vpnDetected,
-        severity: ThreatSeverity.medium,
-        message: 'VPN connection is active',
-        isBlocking: _config.blockOnVpn,
-      ));
+      threats.add(
+        SecurityThreat(
+          code: ThreatCodes.vpnDetected,
+          severity: ThreatSeverity.medium,
+          message: 'VPN connection is active',
+          isBlocking: _config.blockOnVpn,
+        ),
+      );
     }
 
     if (results[6]) {
-      threats.add(SecurityThreat(
-        code: ThreatCodes.developerOptionsEnabled,
-        severity: ThreatSeverity.medium,
-        message: 'Developer options are enabled',
-        isBlocking: _config.blockOnDeveloperOptions,
-      ));
+      threats.add(
+        SecurityThreat(
+          code: ThreatCodes.developerOptionsEnabled,
+          severity: ThreatSeverity.medium,
+          message: 'Developer options are enabled',
+          isBlocking: _config.blockOnDeveloperOptions,
+        ),
+      );
     }
 
     if (results[7]) {
-      threats.add(SecurityThreat(
-        code: ThreatCodes.adbEnabled,
-        severity: ThreatSeverity.high,
-        message: 'USB debugging (ADB) is enabled',
-        isBlocking: _config.blockOnAdb,
-      ));
+      threats.add(
+        SecurityThreat(
+          code: ThreatCodes.adbEnabled,
+          severity: ThreatSeverity.high,
+          message: 'USB debugging (ADB) is enabled',
+          isBlocking: _config.blockOnAdb,
+        ),
+      );
     }
 
     if (results[8]) {
-      threats.add(SecurityThreat(
-        code: ThreatCodes.untrustedAccessibilityService,
-        severity: ThreatSeverity.high,
-        message: 'Untrusted accessibility service is enabled',
-        isBlocking: _config.blockOnUntrustedAccessibilityService,
-      ));
+      threats.add(
+        SecurityThreat(
+          code: ThreatCodes.untrustedAccessibilityService,
+          severity: ThreatSeverity.high,
+          message: 'Untrusted accessibility service is enabled',
+          isBlocking: _config.blockOnUntrustedAccessibilityService,
+        ),
+      );
     }
 
     threats.addAll(await _checkSignature());
@@ -398,8 +414,7 @@ class AppFortress {
         message: threat.message,
         isBlocking: isBlocking,
       );
-    }).toList()
-      ..addAll(await _checkSignature());
+    }).toList()..addAll(await _checkSignature());
 
     return SecurityStatus(
       isSecure: !adjustedThreats.any((t) => t.isBlocking),

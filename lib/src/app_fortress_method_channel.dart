@@ -79,11 +79,10 @@ class MethodChannelAppFortress extends AppFortressPlatform {
   Future<String> signWithAppAttestKey({
     required String keyId,
     required Uint8List clientDataHash,
-  }) async =>
-      (await _attest<String>('signWithAppAttestKey', {
-        'keyId': keyId,
-        'clientDataHash': clientDataHash,
-      }))!;
+  }) async => (await _attest<String>('signWithAppAttestKey', {
+    'keyId': keyId,
+    'clientDataHash': clientDataHash,
+  }))!;
 
   Future<T?> _attest<T>(String method, [Map<String, Object?>? args]) async {
     try {
@@ -139,12 +138,12 @@ class MethodChannelAppFortress extends AppFortressPlatform {
   }
 
   @override
-  Future<bool> verifySignature(
-      {required List<String> expectedSignatures}) async {
-    return await methodChannel.invokeMethod<bool>(
-          'verifySignature',
-          {'expectedSignatures': expectedSignatures},
-        ) ??
+  Future<bool> verifySignature({
+    required List<String> expectedSignatures,
+  }) async {
+    return await methodChannel.invokeMethod<bool>('verifySignature', {
+          'expectedSignatures': expectedSignatures,
+        }) ??
         false;
   }
 
@@ -160,7 +159,9 @@ class MethodChannelAppFortress extends AppFortressPlatform {
 
   @override
   Future<bool> isDeveloperOptionsEnabled() async {
-    return await methodChannel.invokeMethod<bool>('isDeveloperOptionsEnabled') ??
+    return await methodChannel.invokeMethod<bool>(
+          'isDeveloperOptionsEnabled',
+        ) ??
         false;
   }
 
@@ -242,10 +243,7 @@ class AttestationException implements Exception {
   final String code;
   final String message;
 
-  const AttestationException({
-    required this.code,
-    required this.message,
-  });
+  const AttestationException({required this.code, required this.message});
 
   @override
   String toString() => 'AttestationException[$code]: $message';
