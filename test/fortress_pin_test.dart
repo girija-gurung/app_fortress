@@ -1,4 +1,4 @@
-import 'package:app_fortress/app_fortress.dart';
+import 'package:app_fortress/src/pin/fortress_pin.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

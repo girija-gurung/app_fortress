@@ -10,8 +10,9 @@ the Flutter version set in `publish.yml` and commit both files.
 
 ## Release a version
 
-1. Set the new `version` in `pubspec.yaml`, date its entry in `CHANGELOG.md`
-   and merge that to `main`.
+1. Set the new `version` in `pubspec.yaml`, rename `## Unreleased` in
+   `CHANGELOG.md` to it, run `flutter pub get` in `example` to update its lock
+   file, and merge that to `main`.
 2. Tag the merge commit on `main` as `v<version>`, for example `v2.0.0`, and push
    the tag. Pushing a tag does not publish.
 3. Open **Actions → Test and publish → Run workflow** and select the **tag**,
