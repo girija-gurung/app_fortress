@@ -31,7 +31,6 @@ Production-grade multi-layer security for Flutter applications.
 - [API Reference](#api-reference)
 - [Security Features](#security-features)
 - [Examples](#examples)
-- [Publishing](#publishing)
 
 ---
 
@@ -789,34 +788,6 @@ Future<void> secureApiCall() async {
 | `UNTRUSTED_ACCESSIBILITY_SERVICE` | High | Android accessibility service from an untrusted source |
 | `DEBUG_BUILD` | Low | App is debug build |
 | `SIGNATURE_MISMATCH` | Critical | Android app signed with a certificate not in `expectedSignatures` |
-
----
-
-## Publishing
-
-Pull requests and pushes to `main` run Dart formatting, package and example
-analysis and tests, and a pub.dev publish dry run. SonarCloud checks native
-Android Kotlin and C/C++ code; it does not analyze Dart. To enable this check,
-configure the repository secret `SONAR_TOKEN` and variables
-`SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY`. SonarCloud is skipped for
-pull-request branches from forks because GitHub does not provide secrets to
-those workflows; Flutter checks still run.
-
-To publish, open **Actions → Test and publish → Run workflow** and select the
-`main` branch. Publishing runs only after the test and SonarCloud jobs pass,
-and only for a manual run from `main`.
-
-Before the first publish, configure a [pub.dev trusted publisher](https://pub.dev/help/verified-publisher)
-for GitHub repository `girija-gurung/app_fortress` and workflow
-`.github/workflows/publish.yml`. The workflow uses GitHub OIDC authentication
-and does not require a pub.dev token secret. Increment the package version in
-`pubspec.yaml` before each publish; pub.dev does not allow publishing the same
-version twice.
-
-To enable AI reviews on every pull request, turn on automatic code review for
-this repository in its GitHub Copilot settings. Review guidance is in
-`.github/copilot-instructions.md`; the workflow does not itself trigger
-Copilot reviews.
 
 ---
 
