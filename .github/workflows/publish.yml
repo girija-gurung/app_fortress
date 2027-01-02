@@ -34,7 +34,7 @@ jobs:
           cache: true
 
       - name: Install package dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Check Dart formatting
         run: dart format --output=none --set-exit-if-changed lib test
@@ -50,7 +50,7 @@ jobs:
 
       - name: Install example dependencies
         working-directory: example
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Check example formatting
         working-directory: example
@@ -127,32 +127,23 @@ jobs:
 
   sonar:
     name: SonarCloud quality gate
-    needs: test
-    # Skipped on forks, which get no secrets, and until SonarCloud is configured.
-    # A manual run never skips it, so nothing is published without this check.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (vars.SONAR_PROJECT_KEY != '' &&
-      (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository))
+    # SonarCloud scans every pull request and push to main by itself. This only
+    # makes publishing depend on its result for the released commit.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      checks: read
     steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Analyze native Android code
-        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+      - name: Check SonarCloud's result for this commit
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          args: >-
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
-            -Dsonar.sources=android/src/main/kotlin,android/src/main/cpp
-            -Dsonar.qualitygate.wait=true
-            -Dsonar.qualitygate.timeout=300
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=SonarCloud%20Code%20Analysis" \
+            --jq '[.check_runs[] | select(.app.slug == "sonarqubecloud")][0].conclusion // "missing"')
+          if [ "$result" != success ]; then
+            echo "::error::SonarCloud's result for $GITHUB_SHA is '$result', not 'success'."
+            exit 1
+          fi
 
   publish:
     name: Publish to pub.dev
@@ -193,9 +184,6 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-
-      - name: Install package dependencies
-        run: flutter pub get
 
       - name: Publish package
         run: dart pub publish --force
