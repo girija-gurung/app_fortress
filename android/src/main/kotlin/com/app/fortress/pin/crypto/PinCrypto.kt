@@ -1,14 +1,15 @@
 package com.app.fortress.pin.crypto
 
+import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.SecureRandom
+import java.security.interfaces.RSAPublicKey
 import java.security.spec.MGF1ParameterSpec
-import java.security.spec.RSAPublicKeySpec
+import java.security.spec.X509EncodedKeySpec
 import javax.crypto.Cipher
 import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 import javax.crypto.spec.SecretKeySpec
-import org.bouncycastle.asn1.pkcs.RSAPublicKey
 
 /**
  * PIN cryptography matching the backend/HSM. Pure JVM: works on raw bytes only, so any Base64
@@ -25,6 +26,14 @@ internal object PinCrypto {
 
     private const val TRIPLE_DES_TRANSFORMATION = "DESede/ECB/NoPadding"
     private const val RSA_TRANSFORMATION = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"
+
+    /** DER of the X.509 AlgorithmIdentifier for RSA: OID 1.2.840.113549.1.1.1 and NULL. */
+    private val RSA_ALGORITHM_IDENTIFIER = byteArrayOf(
+        0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86.toByte(), 0x48, 0x86.toByte(), 0xF7.toByte(),
+        0x0D, 0x01, 0x01, 0x01, 0x05, 0x00,
+    )
+    private const val DER_SEQUENCE = 0x30
+    private const val DER_BIT_STRING = 0x03
 
     private val secureRandom = SecureRandom()
 
@@ -94,11 +103,25 @@ internal object PinCrypto {
      * @throws IllegalArgumentException or java.security.GeneralSecurityException if it is not one.
      */
     @JvmSynthetic
-    fun parseRsaPublicKey(rsaPublicKeyDer: ByteArray): java.security.interfaces.RSAPublicKey {
-        val asn1Key = RSAPublicKey.getInstance(rsaPublicKeyDer)
-        return KeyFactory.getInstance("RSA")
-            .generatePublic(RSAPublicKeySpec(asn1Key.modulus, asn1Key.publicExponent))
-            as java.security.interfaces.RSAPublicKey
+    fun parseRsaPublicKey(rsaPublicKeyDer: ByteArray): RSAPublicKey {
+        // KeyFactory only reads X.509 keys, which hold the PKCS#1 key in a BIT STRING (the leading
+        // 0 is its count of unused bits). Wrapping it here leaves the parsing to the platform.
+        val bitString = der(DER_BIT_STRING, byteArrayOf(0) + rsaPublicKeyDer)
+        val x509 = der(DER_SEQUENCE, RSA_ALGORITHM_IDENTIFIER + bitString)
+        return KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(x509))
+            as RSAPublicKey
+    }
+
+    /** Encodes one DER value: tag, length (short form below 128, else long form), content. */
+    private fun der(tag: Int, content: ByteArray): ByteArray {
+        val size = content.size
+        val length = if (size < 0x80) {
+            byteArrayOf(size.toByte())
+        } else {
+            val bytes = BigInteger.valueOf(size.toLong()).toByteArray().dropWhile { it == 0.toByte() }
+            byteArrayOf((0x80 or bytes.size).toByte()) + bytes
+        }
+        return byteArrayOf(tag.toByte()) + length + content
     }
 
     /**
