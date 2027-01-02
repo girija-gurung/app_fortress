@@ -1,112 +1,102 @@
-# App Fortress
+<h1 align="center">App Fortress</h1>
 
-Security checks for Flutter apps on Android and iOS: attestation, SSL pinning,
-tamper and device checks, and screen protection.
+<p align="center">
+  <strong>Layered app security for Flutter.</strong><br>
+  Prove the app is genuine, detect a compromised device, and protect what's on screen and on the wire.
+</p>
 
-[![pub package](https://img.shields.io/pub/v/app_fortress.svg)](https://pub.dev/packages/app_fortress)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+<p align="center">
+  <a href="https://pub.dev/packages/app_fortress"><img src="https://img.shields.io/pub/v/app_fortress.svg" alt="pub package"></a>
+  <a href="https://github.com/girija-gurung/app_fortress/actions/workflows/publish.yml"><img src="https://github.com/girija-gurung/app_fortress/actions/workflows/publish.yml/badge.svg?branch=main" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/platform-Android%20%7C%20iOS-blue.svg" alt="Platforms: Android and iOS">
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#security-policies">Policies</a> ·
+  <a href="#guides">Guides</a> ·
+  <a href="#platform-setup">Platform setup</a> ·
+  <a href="#api-reference">API</a> ·
+  <a href="#threat-codes">Threat codes</a>
+</p>
+
+---
+
+One package covers the app security work that usually takes several plugins and a lot
+of platform code:
+
+- **One call, one policy.** Run every check at once, and let a policy decide what
+  blocks the app and what only warns.
+- **Backed by the platform.** Google Play Integrity and Apple App Attest give your
+  server proof that it can verify itself.
+- **Native where it counts.** Detection runs in Kotlin, Swift and C, not in Dart.
+- **Private.** No account, no analytics and no App Fortress server. Only attestation
+  contacts Google or Apple, and only when you ask for it.
 
 ## Features
 
-| Feature | Description | Android | iOS |
-|---------|-------------|---------|-----|
-| **Attestation** | Play Integrity / App Attest tokens for your server to verify | ✅ | ✅ |
-| **SSL Pinning** | Public key pins for `dart:io` connections | ✅ | ✅ |
-| **Root/Jailbreak Detection** | Magisk, KernelSU, Cydia, Sileo and others | ✅ | ✅ |
-| **Emulator Detection** | Emulators and the iOS Simulator | ✅ | ✅ |
-| **Debugger Detection** | Attached debuggers and debuggable builds | ✅ | ✅ |
-| **Hooking Detection** | Frida, Xposed, Substrate | ✅ | ✅ |
-| **Proxy Detection** | HTTP proxies and interception tools | ✅ | ✅ |
-| **VPN Detection** | Active VPN connections | ✅ | ✅ |
-| **Signature Verification** | Detects an app signed again by someone else | ✅ | Use App Attest |
-| **Developer Options and ADB** | Developer options and USB debugging | ✅ | - |
-| **Accessibility Abuse Detection** | Untrusted accessibility services | ✅ | - |
-| **Screen Protection** | Keeps the app out of screenshots and recordings | ✅ | ✅ (best effort) |
-| **Overlay Protection** | Hides overlays and drops touches that pass through them | ✅ | - |
-| **String Encryption** | Hides strings from a search of the app binary | ✅ | ✅ |
-| **PIN Module** | Native PIN entry, encryption and display; the PIN never reaches Dart | ✅ | - |
+**Verify the app**
 
-Checks that run on the device can be bypassed by an attacker who controls it. Use
-them to raise the effort, and make the decisions that matter on your server with
-[attestation](#attestation).
+| | Android | iOS |
+|---|:---:|:---:|
+| **Attestation**: signed proof for your server | Play Integrity | App Attest |
+| **Request signing**: proof tied to one request, so it can't be reused | ✅ | ✅ |
+| **Signature check**: detects an app signed again by someone else | ✅ | Use App Attest |
 
-## Table of Contents
+**Detect threats**
 
-- [Installation](#installation)
-- [Upgrading from 1.x](#upgrading-from-1x)
-- [Quick Start](#quick-start)
-- [Configuration](#configuration)
-- [SSL Pinning](#ssl-pinning)
-- [Platform Setup](#platform-setup)
-- [API Reference](#api-reference)
-- [Security Features](#security-features)
-- [Examples](#examples)
-- [PIN Module](#pin-module)
-- [Threat Codes](#threat-codes)
+| | Android | iOS |
+|---|:---:|:---:|
+| **Root and jailbreak**: Magisk, KernelSU, Cydia, Sileo and others | ✅ | ✅ |
+| **Hooking**: Frida, even when renamed, and Substrate; Xposed on Android | ✅ | ✅ |
+| **Debuggers** | ✅ | ✅ |
+| **Emulators and simulators** | ✅ | ✅ |
+| **Proxies and interception tools** | ✅ | ✅ |
+| **VPN connections** | ✅ | ✅ |
+| **Developer options and USB debugging** | ✅ | - |
+| **Untrusted accessibility services** | ✅ | - |
 
----
+**Protect data**
 
-## Installation
+| | Android | iOS |
+|---|:---:|:---:|
+| **SSL pinning**: public key pins for every `dart:io` connection | ✅ | ✅ |
+| **Screen protection**: keeps the app out of screenshots and recordings | ✅ | Best effort |
+| **Overlay protection**: hides overlays and drops touches that pass through them | ✅ | - |
+| **PIN module**: native PIN entry and encryption; the PIN never reaches Dart | ✅ | - |
+| **String encryption**: hides strings from a search of the app binary | ✅ | ✅ |
 
-Add to your `pubspec.yaml`:
-
-```yaml
-dependencies:
-  app_fortress: ^2.0.0
-```
-
-Then run:
-```bash
-flutter pub get
-```
-
-| Requirement | Minimum |
-|---|---|
-| Flutter / Dart | 3.44 / 3.12 |
-| Android | 7.0 (API 24) |
-| iOS | 14.0 |
-
----
-
-## Upgrading from 1.x
-
-Some settings that had no effect in 1.x are now enforced, and can block your app
-or its connections. Check these before you release:
-
-1. **SSL pins:** a wrong pin now blocks the connection. Generate pins again if they
-   came from `CertificatePinGenerator.fromPemCertificate()`. Pins made with the
-   OpenSSL command stay the same. See [SSL Pinning](#ssl-pinning).
-2. **`expectedSignatures`:** an Android app signed with any other certificate is now
-   blocked. For Google Play, use the **app signing key**, not the upload key. See
-   [Get Your App Signature](#3-get-your-app-signature).
-3. **`banking` and `enterprise` presets:** they now block untrusted accessibility
-   services.
-4. **`EncryptedString`:** old text still decrypts. Encrypt it again to get the new
-   protection.
-
-The [changelog](https://github.com/girija-gurung/app_fortress/blob/main/CHANGELOG.md)
-lists every change.
-
----
+> **Know the limits.** Checks that run on the device can be bypassed by an attacker who
+> controls it. Use them to raise the effort, and make the decisions that matter on your
+> server with [attestation](#attestation).
 
 ## Quick Start
 
-### Basic Setup
+**1. Install**
+
+```bash
+flutter pub add app_fortress
+```
+
+Needs Flutter 3.44, Android 7.0 (API 24) and iOS 14 or later. Coming from 1.x? Read
+[Upgrading from 1.x](#upgrading-from-1x) first.
+
+**2. Choose a policy**
 
 ```dart
-import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:app_fortress/app_fortress.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Configure App Fortress
   await AppFortress.configure(
-    cloudProjectNumber: 123456789, // Your Google Cloud Project Number
+    cloudProjectNumber: 123456789, // Android attestation only
     config: kDebugMode
-        ? SecurityConfig.development()  // Permissive for testing
-        : SecurityConfig.production(    // Strict for release
+        ? SecurityConfig.development() // reports threats, never blocks
+        : SecurityConfig.production(
             expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
           ),
   );
@@ -115,9 +105,7 @@ void main() async {
 }
 ```
 
-### Using SecurityGate Widget
-
-The easiest way to protect your app:
+**3. Guard your app**
 
 ```dart
 class MyApp extends StatelessWidget {
@@ -125,165 +113,51 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      home: SecurityGate(
-        // Called when a threat blocks the app
-        onSecurityCheckFailed: (status) {
-          debugPrint('Threats: ${status.threats}');
-        },
-        // Called when nothing blocks the app
-        onSecurityCheckPassed: (status) {
-          debugPrint('Security OK');
-        },
-        // Your app content
-        child: const HomePage(),
-      ),
+    return const MaterialApp(
+      home: SecurityGate(child: HomePage()),
     );
   }
 }
 ```
 
-If a threat is found that doesn't block, the gate shows a warning that the user can
-dismiss. Replace the default screens with `loadingWidget`, `blockedBuilder` and
-`warningBuilder`.
+`SecurityGate` runs the checks before it shows `HomePage`. A blocking threat shows a
+blocked screen. Any other threat of medium severity or higher shows a warning that the
+user can dismiss.
 
-### Manual Security Check
+Then finish the [platform setup](#platform-setup). For a complete app, see the
+[example](https://github.com/girija-gurung/app_fortress/tree/main/example).
 
-For more control over security handling:
+## Security Policies
 
-```dart
-Future<void> checkSecurity() async {
-  final status = await AppFortress.runSecurityCheck();
+Start with a preset:
 
-  // Includes threats that don't block
-  for (final threat in status.threats) {
-    debugPrint('${threat.code}: ${threat.message} (blocking: ${threat.isBlocking})');
-  }
-
-  if (status.shouldBlock) {
-    showBlockedScreen();
-  } else {
-    navigateToHome();
-  }
-}
-```
-
----
-
-## Configuration
-
-### SecurityConfig
-
-`SecurityConfig` controls which security checks block the app vs. just warn.
-
-#### Development Configuration (Permissive)
-
-For development and testing. The checks still run and report, but nothing blocks:
+| Blocks on | `consumer` | `production` | `banking` | `enterprise` |
+|---|:---:|:---:|:---:|:---:|
+| Root or jailbreak, debugger, hooking, debug build, wrong signature | ✅ | ✅ | ✅ | ✅ |
+| Emulator, proxy | - | ✅ | ✅ | ✅ |
+| USB debugging, untrusted accessibility service | - | Optional | ✅ | ✅ |
+| VPN | - | Optional | - | ✅ |
+| Developer options | - | Optional | - | - |
 
 ```dart
-await AppFortress.configure(
-  config: SecurityConfig.development(),
-);
-```
-
-This is equivalent to:
-```dart
-SecurityConfig(
-  allowRootedDevices: true,    // Don't block rooted devices
-  allowEmulators: true,        // Don't block emulators
-  allowDebugMode: true,        // Don't block debug builds
-  blockOnHooking: false,       // Don't block Frida/Xposed
-  blockOnDebugger: false,      // Don't block debugger
-  blockOnProxy: false,         // Don't block proxy
-  blockOnVpn: false,           // Don't block VPN
-  blockOnDeveloperOptions: false, // Don't block developer options
-  blockOnAdb: false,           // Don't block USB debugging
-)
-```
-
-#### Production Configuration (Strict)
-
-For release builds:
-
-```dart
-await AppFortress.configure(
-  config: SecurityConfig.production(
-    expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
-    blockOnProxy: true,   // Block MITM attacks
-    blockOnVpn: false,    // Allow VPN (optional)
-    blockOnDeveloperOptions: false, // Optional
-    blockOnAdb: false,    // Optional (set true for high-security)
-  ),
-);
-```
-
-This is equivalent to:
-```dart
-SecurityConfig(
-  expectedSignatures: ['...'],
-  allowRootedDevices: false,   // Block rooted devices
-  allowEmulators: false,       // Block emulators
-  allowDebugMode: false,       // Block debug builds
-  blockOnHooking: true,        // Block Frida/Xposed
-  blockOnDebugger: true,       // Block debugger
-  blockOnProxy: true,          // Block proxy/MITM
-  blockOnVpn: false,           // Allow VPN
-  blockOnDeveloperOptions: false, // Optional: block developer options
-  blockOnAdb: false,           // Optional: block USB debugging
-)
-```
-
-#### Policy Presets (Recommended)
-
-Use opinionated presets to reduce misconfiguration risk:
-
-```dart
-// Banking / fintech: strictest defaults
-final banking = SecurityConfig.banking(
-  expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
-);
-
-// Consumer app: balanced security vs. user friction
-final consumer = SecurityConfig.consumer(
-  expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
-);
-
-// Enterprise / managed fleets: strict, VPN-aware posture
-final enterprise = SecurityConfig.enterprise(
+final config = SecurityConfig.banking(
   expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
 );
 ```
 
-| Blocks on | `banking` | `consumer` | `enterprise` |
-|---|---|---|---|
-| Root/jailbreak, debugger, hooking, debug build, wrong signature | ✅ | ✅ | ✅ |
-| Emulator, proxy, ADB, untrusted accessibility service | ✅ | - | ✅ |
-| VPN | - | - | ✅ |
+A threat that doesn't block is still reported. `SecurityConfig.development()` blocks
+nothing.
 
-Every preset still reports the threats that it doesn't block.
-
-#### Custom Configuration
-
-Mix and match settings:
+To set each rule yourself, use `SecurityConfig(...)`, or `copyWith` on a preset:
 
 ```dart
-await AppFortress.configure(
-  config: SecurityConfig(
-    expectedSignatures: ['YOUR_SHA256'],
-    allowRootedDevices: false,
-    allowEmulators: true,      // Allow emulators for QA
-    allowDebugMode: false,
-    blockOnHooking: true,
-    blockOnDebugger: true,
-    blockOnProxy: true,
-    blockOnVpn: false,
-    blockOnDeveloperOptions: false,
-    blockOnAdb: true,          // Example: block ADB in production
-  ),
-);
+final config = SecurityConfig.consumer(
+  expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
+).copyWith(blockOnProxy: true);
 ```
 
-### Configuration Options Reference
+<details>
+<summary><strong>All options</strong></summary>
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -299,16 +173,88 @@ await AppFortress.configure(
 | `blockOnAdb` | `bool` | `false` | If `true`, Android USB debugging (ADB) enabled blocks |
 | `blockOnUntrustedAccessibilityService` | `bool` | `false` | If `true`, an untrusted Android accessibility service blocks |
 
-Available presets:
-- `SecurityConfig.development()`
-- `SecurityConfig.production(...)`
-- `SecurityConfig.banking(...)`
-- `SecurityConfig.consumer(...)`
-- `SecurityConfig.enterprise(...)`
+</details>
 
----
+## Guides
 
-## SSL Pinning
+### Handle Threats Yourself
+
+Skip the widget when you want full control:
+
+```dart
+Future<void> checkSecurity() async {
+  final status = await AppFortress.runSecurityCheck();
+
+  for (final threat in status.threats) {
+    debugPrint('${threat.code}: ${threat.message} (blocking: ${threat.isBlocking})');
+  }
+
+  if (status.shouldBlock) {
+    showBlockedScreen();
+  } else {
+    navigateToHome();
+  }
+}
+```
+
+Or keep the widget and replace its screens:
+
+```dart
+SecurityGate(
+  onSecurityCheckFailed: (status) => debugPrint('Blocked: ${status.threats}'),
+  blockedBuilder: (context, status) => Scaffold(
+    body: Center(
+      child: Text(status.highestBlockingThreat?.message ?? 'Security alert'),
+    ),
+  ),
+  child: const HomePage(),
+)
+```
+
+`loadingWidget` and `warningBuilder` replace the other two.
+
+### Attestation
+
+Attestation is the strongest check in this package, because your server makes the
+decision, not the device.
+
+```dart
+Future<void> secureApiCall() async {
+  // 1. Your server creates a nonce and uses it once
+  final nonce = await api.getNonce();
+
+  // 2. Google or Apple vouches for this app and device
+  final attestation = await AppFortress.requestAttestation(nonce: nonce);
+
+  // 3. Your server verifies the token and the nonce
+  final response = await api.verifyAndGetData(
+    attestationToken: attestation.token,
+  );
+  processData(response);
+}
+```
+
+Android accepts a nonce of 16 to 500 characters in URL-safe Base64. A failure throws
+`AttestationException` with a `code`.
+
+**Protect a single request.** For sign-in, payments and other sensitive calls, hash the
+request and tie the proof to it, so that it can't be reused for another:
+
+```dart
+// Android: the server compares requestDetails.requestHash
+final token = await AppFortress.requestIntegrityToken(requestHash: hash);
+
+// iOS, once per installation: save key.keyId after the server accepts key.attestation
+final key = await AppFortress.createAppAttestKey(challenge: 'server-challenge');
+
+// iOS, for each request. INVALID_KEY means: create a new key.
+final assertion = await AppFortress.signWithAppAttestKey(
+  keyId: keyId,
+  clientDataHash: sha256OfRequest, // 32 bytes
+);
+```
+
+### SSL Pinning
 
 A pin is the SHA-256 of the server's public key. Get it from the live server:
 
@@ -320,7 +266,7 @@ openssl s_client -connect api.example.com:443 -servername api.example.com </dev/
   openssl enc -base64
 ```
 
-Then pin it for one client, or for every `dart:io` HTTP client in the app:
+Pin it for the whole app, or for one client:
 
 ```dart
 final pinConfig = CertificatePinConfig.production(
@@ -332,10 +278,7 @@ final pinConfig = CertificatePinConfig.production(
   },
 );
 
-// One client
-final pinned = PinnedHttpClient(config: pinConfig);
-
-// Or the whole app
+// Every dart:io HTTP client in the app
 HttpOverrides.global = PinnedHttpOverrides(
   config: pinConfig,
   // Optional: called once per host when a pin mismatch blocks it
@@ -343,23 +286,17 @@ HttpOverrides.global = PinnedHttpOverrides(
     // Report it, for example to Crashlytics
   },
 );
+
+// Or one package:http client
+final client = PinnedHttpClient(config: pinConfig).client;
+final response = await client.get(Uri.parse('https://api.example.com/'));
 ```
 
-If you already ship the server's certificate as an asset, load it as a fallback for
-the pins:
+> **Always include a backup pin.** Otherwise a key change locks out every installed app.
 
-```dart
-final pinConfig = await CertificatePinConfig.fromAssetCertificates(
-  pins: {
-    'api.example.com': ['BASE64_SPKI_PIN_1', 'BASE64_SPKI_PIN_2'],
-  },
-  certificateAssetPaths: {
-    'api.example.com': 'assets/certificates/fullchain.pem',
-  },
-);
-```
+<details>
+<summary><strong>How pinning behaves</strong></summary>
 
-How pinning behaves:
 - Pins are checked after the TLS handshake and before any request is sent, on
   top of normal validation. The certificate must also be trusted, unexpired and
   issued for the right hostname.
@@ -379,72 +316,106 @@ How pinning behaves:
 - `allowOnFailure` is ignored in release builds and never accepts a certificate
   that fails normal validation.
 - Only traffic from `dart:io` clients is covered, not WebViews or native SDKs.
-- Always include a backup pin, or a key change will lock out installed apps.
 
----
+</details>
 
-## Platform Setup
-
-### Android Setup
-
-#### 1. AndroidManifest.xml (Auto-included)
-
-The plugin automatically adds required permissions. No manual changes needed.
-
-#### 2. Play Integrity API Setup
-
-1. Go to [Google Cloud Console](https://console.cloud.google.com)
-2. Create or select your project
-3. Enable **Play Integrity API**
-4. Get your **Cloud Project Number** (NOT Project ID)
-5. Link your app in [Google Play Console](https://play.google.com/console)
+<details>
+<summary><strong>Use a certificate from your assets as a fallback</strong></summary>
 
 ```dart
-await AppFortress.configure(
-  cloudProjectNumber: 123456789, // Your Cloud Project Number
+final pinConfig = await CertificatePinConfig.fromAssetCertificates(
+  pins: {
+    'api.example.com': ['BASE64_SPKI_PIN_1', 'BASE64_SPKI_PIN_2'],
+  },
+  certificateAssetPaths: {
+    'api.example.com': 'assets/certificates/fullchain.pem',
+  },
 );
 ```
 
-#### 3. Get Your App Signature
+</details>
 
-**If you publish on Google Play**, copy the SHA-256 of the **app signing key** from
-Play Console > App signing. Don't use your upload key: Google signs the app again,
-so installs from Google Play would be blocked. If the page lists previous app
-signing keys, add those too.
+### Screen and Overlay Protection
 
-For release builds that you sign and distribute yourself:
+```dart
+// The whole app
+await AppFortress.enableScreenProtection();
+
+// Or only one page
+ScreenProtectionScope(child: PaymentPage());
+
+// Android only: overlays and accessibility services that read the screen
+await AppFortress.enableOverlayProtection();
+```
+
+- **iOS screenshots:** protection relies on how iOS draws secure text fields, not on a
+  public API. Test it on each new iOS version you support.
+- **Overlays:** they are hidden on Android 12 and later. On every version, touches that
+  pass through them are dropped.
+- **Accessibility:** on Android 14 and later, content is hidden from services that
+  aren't accessibility tools. This can stop password managers that fill forms that way.
+  Android's autofill keeps working.
+
+### String Encryption
+
+Hide strings from someone searching the app binary:
+
+```dart
+// Run once, and keep only the result in your code
+final encrypted = EncryptedString.encrypt('my-text', 'my-key');
+
+// At runtime. Throws FormatException if the text was altered or the key is wrong.
+final text = EncryptedString.decode(encrypted, 'my-key');
+```
+
+The key ships in your app, so a determined attacker can still find it. Keep real
+secrets on your server.
+
+## Platform Setup
+
+### Android
+
+**Permissions and R8 rules** are applied automatically.
+
+**Play Integrity**
+
+1. Enable **Play Integrity API** for your project in the
+   [Google Cloud Console](https://console.cloud.google.com).
+2. Link that project to your app in the [Play Console](https://play.google.com/console).
+3. Pass the project **number**, not its ID, as `cloudProjectNumber`.
+4. Add to `android/app/proguard-rules.pro`:
+
+   ```proguard
+   -keep class com.google.android.play.core.integrity.** { *; }
+   ```
+
+**App signature**
+
+> **On Google Play, use the app signing key, not your upload key.** Google signs the app
+> again, so the upload key would block every install from the store.
+
+Copy its SHA-256 from **Play Console > App signing**, and include any previous app
+signing keys listed there. For builds that you sign and distribute yourself:
+
 ```bash
 keytool -list -v -keystore your-release.keystore | grep SHA256
 ```
 
-For debug builds:
-```bash
-keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android | grep SHA256
-```
+`expectedSignatures` takes the value with or without colons.
 
-Remove colons from the output and use in config:
-```dart
-SecurityConfig.production(
-  expectedSignatures: ['A1B2C3D4E5F6...'], // SHA-256 without colons
-)
-```
+### iOS
 
-`runSecurityCheck()`, `quickSecurityCheck()` and `SecurityGate` then report
-`SIGNATURE_MISMATCH` and block an app signed with any other certificate.
+**App Attest:** enable it for your App ID in the
+[Apple Developer Portal](https://developer.apple.com), then add it in Xcode under
+**Signing & Capabilities > + Capability > App Attest**.
 
-#### 4. ProGuard Rules
+**Minimum version:** set `platform :ios, '14.0'` in `ios/Podfile`. With Swift Package
+Manager, set the Runner target's **Minimum Deployments** to 14.0 instead.
 
-The plugin's own rules are applied to your app automatically. For attestation, add to
-`android/app/proguard-rules.pro`:
-```proguard
--keep class com.google.android.play.core.integrity.** { *; }
-```
+**Info.plist:** let the app look for jailbreak and proxy tools.
 
-### iOS Setup
-
-#### 1. Info.plist Configuration
-
-Add to `ios/Runner/Info.plist` for proxy and jailbreak app detection:
+<details>
+<summary><strong>LSApplicationQueriesSchemes</strong></summary>
 
 ```xml
 <key>LSApplicationQueriesSchemes</key>
@@ -468,372 +439,52 @@ Add to `ios/Runner/Info.plist` for proxy and jailbreak app detection:
 </array>
 ```
 
-#### 2. App Attest Setup
-
-1. In [Apple Developer Portal](https://developer.apple.com), enable App Attest for your App ID
-2. In Xcode: **Signing & Capabilities** → **+ Capability** → **App Attest**
-
-#### 3. Minimum iOS Version
-
-iOS 14.0+ is required for App Attest. Set in `ios/Podfile`:
-```ruby
-platform :ios, '14.0'
-```
-
-With Swift Package Manager, set the Runner target's **Minimum Deployments** to 14.0 in Xcode instead.
-
----
+</details>
 
 ## API Reference
 
-### Core Methods
-
-#### `AppFortress.configure()`
-
-Initialize the plugin with your settings:
-
-```dart
-await AppFortress.configure(
-  cloudProjectNumber: 123456789,  // Required for Android attestation
-  config: const SecurityConfig(), // Optional: these are the defaults
-);
-```
-
-#### `AppFortress.runSecurityCheck()`
-
-Run every check and apply your `SecurityConfig`:
-
-```dart
-final status = await AppFortress.runSecurityCheck();
-
-print(status.isSecure);    // true if no threat blocks
-print(status.shouldBlock); // true if any threat blocks
-print(status.threats);     // every threat found, blocking or not
-```
-
-#### `AppFortress.quickSecurityCheck()`
-
-Run the same checks, except for `DEBUG_BUILD` and `UNTRUSTED_INSTALL_SOURCE`:
-
-```dart
-final status = await AppFortress.quickSecurityCheck();
-```
-
-Neither method requests attestation. See [Attestation](#attestation).
-
-### Individual Checks
-
-```dart
-// Root/Jailbreak detection
-final isRooted = await AppFortress.isRooted();
-
-// Emulator/Simulator detection
-final isEmulator = await AppFortress.isEmulator();
-
-// Debugger detection
-final isDebugger = await AppFortress.isDebuggerAttached();
-
-// Hooking framework detection (Frida, Xposed, etc.)
-final isHooked = await AppFortress.isHookingDetected();
-
-// HTTP proxy detection
-final isProxy = await AppFortress.isProxyEnabled();
-
-// VPN detection
-final isVpn = await AppFortress.isVpnActive();
-
-// Android only: Developer options
-final isDevOptions = await AppFortress.isDeveloperOptionsEnabled();
-
-// Android only: USB debugging (ADB)
-final isAdbEnabled = await AppFortress.isAdbEnabled();
-
-// Android only: accessibility services that are neither preinstalled nor from a trusted store
-final services = await AppFortress.getUntrustedAccessibilityServices();
-```
-
-### Screen and Overlay Protection
-
-```dart
-// Keep the whole app out of screenshots and recordings
-await AppFortress.enableScreenProtection();
-await AppFortress.disableScreenProtection();
-
-// Or only one page
-ScreenProtectionScope(child: PaymentPage());
-
-// Android only: hide other apps' overlays (12+), drop touches that pass through
-// them, and hide content from accessibility services that aren't accessibility
-// tools (14+)
-await AppFortress.enableOverlayProtection();
-await AppFortress.disableOverlayProtection();
-```
-
-On iOS, screenshot protection relies on how iOS draws secure text fields, not on a
-public API. Test it on each new iOS version you support.
-
-Overlay protection can stop password managers that fill forms through an
-accessibility service. Android's autofill keeps working.
-
-### Attestation
-
-```dart
-// Request attestation token
-final result = await AppFortress.requestAttestation(
-  nonce: 'server-generated-nonce',
-);
-
-print(result.token);    // Send to your server for verification
-print(result.platform); // 'android' or 'ios'
-```
-
-Create the nonce on your server, use it once, and check it there. Android accepts
-16 to 500 characters of URL-safe Base64. A failure throws `AttestationException`
-with a `code`.
-
-To tie the proof to one request, so that it can't be reused for another, hash the
-request and use these instead:
-
-```dart
-// Android: Play Integrity standard token. The server compares requestDetails.requestHash.
-final token = await AppFortress.requestIntegrityToken(requestHash: hash);
-
-// iOS, once per installation: save key.keyId after the server accepts key.attestation
-final key = await AppFortress.createAppAttestKey(challenge: 'server-challenge');
-
-// iOS, for each request. INVALID_KEY means: create a new key.
-final assertion = await AppFortress.signWithAppAttestKey(
-  keyId: keyId,
-  clientDataHash: sha256OfRequest, // 32 bytes
-);
-```
-
-### Device Info
-
-```dart
-final info = await AppFortress.getDeviceSecurityInfo();
-
-print(info.platform);           // 'android' or 'ios'
-print(info.model);              // Device model
-print(info.osVersion);          // OS version
-print(info.appVersion);         // App version
-print(info.isRooted);           // Root/jailbreak status
-print(info.isEmulator);         // Emulator status
-print(info.isDebuggerAttached); // Debugger status
-print(info.isHookingDetected);  // Hooking status
-print(info.isProxyEnabled);     // Proxy status
-print(info.isVpnActive);        // VPN status
-print(info.isDeveloperOptionsEnabled); // Android developer options status
-print(info.isAdbEnabled);       // Android ADB status
-print(info.isUntrustedAccessibilityServiceEnabled); // Android accessibility abuse
-print(info.signatureSha256);    // App signature (Android)
-print(info.installSource);      // Install source
-```
-
-### Signature Verification
-
-```dart
-final isValid = await AppFortress.verifySignature(
-  expectedSignatures: ['YOUR_SHA256_SIGNATURE'],
-);
-```
-
-On iOS, passing `expectedSignatures` throws `UNSUPPORTED` by design. Use
-App Attest + server-side verification for signature/integrity policy decisions.
-
----
-
-## Security Features
-
-### Root/Jailbreak Detection
-
-Detects rooted Android devices and jailbroken iOS devices through multiple layers:
-
-**Android:**
-- su binary locations
-- Magisk, KernelSU detection
-- Root management apps
-- System partition checks
-- Developer system builds (`userdebug`/`eng`), including emulators without the Play Store and some custom ROMs
-- Native checks
-
-**iOS:**
-- Cydia, Sileo, Zebra apps
-- Jailbreak file paths
-- Symbolic link checks
-- Writing outside the sandbox
-- Dynamic library inspection
-
-### Emulator Detection
-
-**Android:** Uses scoring-based detection to minimize false positives:
-- Build properties (HARDWARE, PRODUCT, MODEL)
-- QEMU detection
-- Hardware files
-- Native checks
-
-**iOS:** Compile-time simulator detection.
-
-### Debugger Detection
-
-**Android:**
-- `Debug.isDebuggerConnected()`
-- TracerPid, in native code
-- Debuggable builds, so a debug build always reports `DEBUGGER_DETECTED`
-
-**iOS:**
-- sysctl P_TRACED flag
-- Exception ports check
-
-### Hooking Detection
-
-Detects runtime manipulation frameworks:
-
-**Android:**
-- Frida (default port, loaded libraries and memory maps, and its code and threads if it was renamed)
-- Xposed and Substrate libraries
-
-**iOS:**
-- Frida port check, and its code and threads if it was renamed
-- Suspicious dylibs (frida, cycript, ssl_kill)
-- Substrate detection
-
-### String Encryption
-
-`EncryptedString` hides strings from someone searching the app binary:
-
-```dart
-// Run once, and keep only the result in your code
-final encrypted = EncryptedString.encrypt('my-text', 'my-key');
-
-// At runtime. Throws FormatException if the text was altered or the key is wrong.
-final text = EncryptedString.decode(encrypted, 'my-key');
-```
-
-The key ships in your app, so a determined attacker can still find it. Keep real secrets on your server.
-
-### Proxy Detection
-
-Detects HTTP proxies that could intercept traffic:
-
-**Android:**
-- System proxy settings
-- WiFi proxy configuration
-- Known proxy apps (Charles, Burp, etc.)
-- MITM tools
-
-**iOS:**
-- CFNetwork proxy settings
-- Known proxy apps via URL schemes (Charles, Proxyman, etc.)
-
-### VPN Detection
-
-**Android:**
-- NetworkCapabilities TRANSPORT_VPN
-- Network interface names (tun, tap, ppp, ipsec)
-- Route table analysis
-
-**iOS:**
-- Scoped network settings, which list a tunnel (utun, ppp, ipsec) while a VPN routes traffic through it
-- `ipsec` interfaces with a routable address
-- Not reported: iOS's own `utun` tunnels, and carrier `ipsec` tunnels that carry the cellular address (Wi-Fi calling, VoLTE)
-
----
-
-## Examples
-
-### Complete Example
-
-```dart
-import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-import 'package:app_fortress/app_fortress.dart';
-
-class AppSecurityConfig {
-  static const int cloudProjectNumber = 123456789;
-  static const List<String> expectedSignatures = [
-    'A1B2C3D4E5F6...',
-  ];
-}
-
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  await AppFortress.configure(
-    cloudProjectNumber: AppSecurityConfig.cloudProjectNumber,
-    config: kDebugMode
-        ? SecurityConfig.development()
-        : SecurityConfig.production(
-            expectedSignatures: AppSecurityConfig.expectedSignatures,
-            blockOnProxy: true,
-            blockOnVpn: false,
-          ),
-  );
-
-  runApp(const MyApp());
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      home: SecurityGate(
-        onSecurityCheckFailed: (status) {
-          debugPrint('Security threats: ${status.threats}');
-        },
-        onSecurityCheckPassed: (status) {
-          debugPrint('Security check passed');
-        },
-        child: const HomePage(),
-      ),
-    );
-  }
-}
-```
-
-### Custom Security Screen
-
-```dart
-SecurityGate(
-  blockedBuilder: (context, status) => Scaffold(
-    body: Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.security, size: 64, color: Colors.red),
-          const Text('Security Alert'),
-          ...status.threats.where((t) => t.isBlocking).map((t) => Text(t.message)),
-        ],
-      ),
-    ),
-  ),
-  child: const HomePage(),
-)
-```
-
-### Server-Side Attestation Flow
-
-```dart
-Future<void> secureApiCall() async {
-  // 1. Get nonce from your server
-  final nonce = await api.getNonce();
-
-  // 2. Request attestation
-  final attestation = await AppFortress.requestAttestation(nonce: nonce);
-
-  // 3. Send token to your server for verification
-  final response = await api.verifyAndGetData(
-    attestationToken: attestation.token,
-  );
-
-  // 4. Use verified data
-  processData(response);
-}
-```
-
----
+| Checks | Returns |
+|---|---|
+| `runSecurityCheck()` | Every threat found, with your policy applied |
+| `quickSecurityCheck()` | The same, without `DEBUG_BUILD` and `UNTRUSTED_INSTALL_SOURCE` |
+| `getDeviceSecurityInfo()` | Every signal, plus device, app version and install source |
+| `isRooted()`, `isEmulator()`, `isDebuggerAttached()`, `isHookingDetected()` | One check |
+| `isProxyEnabled()`, `isVpnActive()` | One check |
+| `isDeveloperOptionsEnabled()`, `isAdbEnabled()` | One check, Android only |
+| `getUntrustedAccessibilityServices()` | Package names, Android only |
+| `verifySignature(...)` | Whether the signature matches. Throws `UNSUPPORTED` on iOS |
+
+| Attestation | Platform |
+|---|---|
+| `requestAttestation(nonce:)` | Android, iOS |
+| `prepareIntegrityToken()`, `requestIntegrityToken(requestHash:)` | Android |
+| `createAppAttestKey(challenge:)`, `signWithAppAttestKey(...)` | iOS |
+
+| Protection | Platform |
+|---|---|
+| `enableScreenProtection()`, `disableScreenProtection()` | Android, iOS |
+| `enableOverlayProtection()`, `disableOverlayProtection()` | Android |
+
+These are static methods on `AppFortress`. The
+[API documentation](https://pub.dev/documentation/app_fortress/latest/) covers every
+class.
+
+<details>
+<summary><strong>How each check works</strong></summary>
+
+| Check | Android | iOS |
+|---|---|---|
+| **Root or jailbreak** | `su` binaries, Magisk, KernelSU, root apps, a writable system partition, developer system builds, native checks | Cydia, Sileo, Zebra and Filza, jailbreak files, symbolic links, writing outside the sandbox, injected libraries |
+| **Hooking** | Frida's port, libraries, code and threads; Xposed and Substrate libraries | Frida's port, libraries, code and threads; Cycript, SSL Kill Switch and Substrate |
+| **Debugger** | `Debug.isDebuggerConnected()`, TracerPid, debuggable builds | `P_TRACED`, exception ports |
+| **Emulator** | A score of build properties, QEMU, hardware files and native checks, to limit false positives | Decided at compile time |
+| **Proxy** | System and Wi-Fi proxy settings, known proxy and interception apps | CFNetwork settings, known proxy apps |
+| **VPN** | `TRANSPORT_VPN`, interface names, routes | Scoped network settings, `ipsec` interfaces. Ignores iOS's own tunnels and carrier tunnels that carry the cellular address (Wi-Fi calling, VoLTE) |
+
+A debug build on Android always reports `DEBUGGER_DETECTED`. Developer system builds
+include emulators without the Play Store and some custom ROMs.
+
+</details>
 
 ## PIN Module
 
@@ -867,8 +518,6 @@ Notes:
 * Do not call `disableScreenProtection()` while a PIN view is shown: it would remove `FLAG_SECURE` from the window.
 * Keys are never stored in the package: the RSA public key comes from your server per session, and the transport key is created per operation.
 
----
-
 ## Threat Codes
 
 | Code | Severity | Description |
@@ -889,17 +538,29 @@ Notes:
 `quickSecurityCheck()` uses `ROOT_DETECTED` and `EMULATOR_DETECTED` on both platforms.
 `runSecurityCheck()` uses `JAILBREAK_DETECTED` and `SIMULATOR_DETECTED` on iOS.
 
----
+## Upgrading from 1.x
 
-## License
+Some settings that had no effect in 1.x are now enforced, and can block your app or its
+connections. Check these before you release:
 
-MIT License - see [LICENSE](LICENSE)
+1. **SSL pins:** a wrong pin now blocks the connection. Generate pins again if they
+   came from `CertificatePinGenerator.fromPemCertificate()`. Pins made with the
+   OpenSSL command stay the same. See [SSL Pinning](#ssl-pinning).
+2. **`expectedSignatures`:** an Android app signed with any other certificate is now
+   blocked. See [App signature](#android).
+3. **`banking` and `enterprise` presets:** they now block untrusted accessibility
+   services.
+4. **`EncryptedString`:** old text still decrypts. Encrypt it again to get the new
+   protection.
+
+The [changelog](https://github.com/girija-gurung/app_fortress/blob/main/CHANGELOG.md)
+lists every change.
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `dart format .`, `flutter analyze` and
-`flutter test` before you open one.
+[Issues](https://github.com/girija-gurung/app_fortress/issues) and pull requests are
+welcome. Run `dart format .`, `flutter analyze` and `flutter test` before you open one.
 
-## Support
+## License
 
-- [Report a bug or request a feature](https://github.com/girija-gurung/app_fortress/issues)
+Released under the [MIT License](LICENSE).
