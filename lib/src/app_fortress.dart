@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
 import 'app_fortress_platform_interface.dart';
 import 'models/app_attest_key.dart';
 import 'models/attestation_result.dart';
@@ -220,7 +223,7 @@ class AppFortress {
   /// Quick security check (faster, less comprehensive)
   ///
   /// Checks root, emulator, debugger, hooking, proxy, VPN, developer options,
-  /// ADB and untrusted accessibility services
+  /// ADB, untrusted accessibility services and the Android app signature
   /// Uses the configured [SecurityConfig] to determine blocking behavior
   static Future<SecurityStatus> quickSecurityCheck() async {
     final results = await Future.wait([
@@ -324,6 +327,8 @@ class AppFortress {
       ));
     }
 
+    threats.addAll(await _checkSignature());
+
     return SecurityStatus(
       isSecure: !threats.any((t) => t.isBlocking),
       threats: threats,
@@ -393,12 +398,31 @@ class AppFortress {
         message: threat.message,
         isBlocking: isBlocking,
       );
-    }).toList();
+    }).toList()
+      ..addAll(await _checkSignature());
 
     return SecurityStatus(
       isSecure: !adjustedThreats.any((t) => t.isBlocking),
       threats: adjustedThreats,
       timestamp: status.timestamp,
     );
+  }
+
+  /// Android only: iOS can't compare fingerprints, so App Attest does this there.
+  static Future<List<SecurityThreat>> _checkSignature() async {
+    final expected = _config.expectedSignatures;
+    if (defaultTargetPlatform != TargetPlatform.android ||
+        expected.isEmpty ||
+        await verifySignature(expectedSignatures: expected)) {
+      return const [];
+    }
+    return const [
+      SecurityThreat(
+        code: ThreatCodes.signatureMismatch,
+        severity: ThreatSeverity.critical,
+        message: 'App signature does not match',
+        isBlocking: true,
+      ),
+    ];
   }
 }

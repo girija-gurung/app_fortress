@@ -3,7 +3,8 @@
 /// Use [SecurityConfig.development] for debug/testing builds (permissive).
 /// Use [SecurityConfig.production] for release builds (strict security).
 class SecurityConfig {
-  /// Expected app signatures (SHA-256, no colons)
+  /// Expected app signatures (SHA-256). On Android, the security checks block an
+  /// app signed with any other certificate. Not used on iOS.
   final List<String> expectedSignatures;
 
   /// Allow app to run on rooted/jailbroken devices
@@ -68,7 +69,8 @@ class SecurityConfig {
   }
 
   /// Production configuration - strict security enforcement
-  /// [expectedSignatures] - Your app's release signing certificate SHA-256 fingerprints
+  /// [expectedSignatures] - SHA-256 fingerprints of the certificates your app is
+  /// installed with. For Google Play, that's the app signing key, not the upload key.
   factory SecurityConfig.production({
     required List<String> expectedSignatures,
     bool blockOnProxy = true,

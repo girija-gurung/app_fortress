@@ -193,7 +193,7 @@ class _DefaultBlockedWidget extends StatelessWidget {
                         TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 16),
                 Text(
-                  status.highestThreat?.message ??
+                  status.highestBlockingThreat?.message ??
                       'Security concerns detected.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 16, color: Colors.grey[600]),
