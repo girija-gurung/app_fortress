@@ -1,6 +1,7 @@
 # App Fortress
 
-Production-grade multi-layer security for Flutter applications.
+Security checks for Flutter apps on Android and iOS: attestation, SSL pinning,
+tamper and device checks, and screen protection.
 
 [![pub package](https://img.shields.io/pub/v/app_fortress.svg)](https://pub.dev/packages/app_fortress)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -9,30 +10,39 @@ Production-grade multi-layer security for Flutter applications.
 
 | Feature | Description | Android | iOS |
 |---------|-------------|---------|-----|
-| **Attestation** | Play Integrity API / App Attest | ✅ | ✅ |
-| **Root/Jailbreak Detection** | Multi-layer detection (Magisk, KernelSU, Cydia, etc.) | ✅ | ✅ |
-| **Emulator Detection** | Simulator/Emulator detection with scoring | ✅ | ✅ |
-| **Debugger Detection** | Anti-debugging (JDWP, ptrace, LLDB) | ✅ | ✅ |
-| **Hooking Detection** | Frida, Xposed, LSPosed, Substrate | ✅ | ✅ |
-| **Proxy Detection** | HTTP proxy & MITM tool detection | ✅ | ✅ |
-| **VPN Detection** | VPN connection detection | ✅ | ✅ |
-| **Screen Protection** | Keeps the app out of screenshots and recordings | ✅ | ✅ (best effort) |
-| **Overlay Protection** | Blocks overlay attacks and screen-reading malware | ✅ | - |
+| **Attestation** | Play Integrity / App Attest tokens for your server to verify | ✅ | ✅ |
+| **SSL Pinning** | Public key pins for `dart:io` connections | ✅ | ✅ |
+| **Root/Jailbreak Detection** | Magisk, KernelSU, Cydia, Sileo and others | ✅ | ✅ |
+| **Emulator Detection** | Emulators and the iOS Simulator | ✅ | ✅ |
+| **Debugger Detection** | Attached debuggers and debuggable builds | ✅ | ✅ |
+| **Hooking Detection** | Frida, Xposed, Substrate | ✅ | ✅ |
+| **Proxy Detection** | HTTP proxies and interception tools | ✅ | ✅ |
+| **VPN Detection** | Active VPN connections | ✅ | ✅ |
+| **Signature Verification** | Detects an app signed again by someone else | ✅ | Use App Attest |
+| **Developer Options and ADB** | Developer options and USB debugging | ✅ | - |
 | **Accessibility Abuse Detection** | Untrusted accessibility services | ✅ | - |
-| **Signature Verification** | App tampering detection | ✅ | Use App Attest |
+| **Screen Protection** | Keeps the app out of screenshots and recordings | ✅ | ✅ (best effort) |
+| **Overlay Protection** | Hides overlays and drops touches that pass through them | ✅ | - |
+| **String Encryption** | Hides strings from a search of the app binary | ✅ | ✅ |
 | **PIN Module** | Native PIN entry, encryption and display; the PIN never reaches Dart | ✅ | - |
-| **Native Security** | C/C++ security layer | ✅ | - |
+
+Checks that run on the device can be bypassed by an attacker who controls it. Use
+them to raise the effort, and make the decisions that matter on your server with
+[attestation](#attestation).
 
 ## Table of Contents
 
 - [Installation](#installation)
+- [Upgrading from 1.x](#upgrading-from-1x)
 - [Quick Start](#quick-start)
 - [Configuration](#configuration)
+- [SSL Pinning](#ssl-pinning)
 - [Platform Setup](#platform-setup)
 - [API Reference](#api-reference)
 - [Security Features](#security-features)
 - [Examples](#examples)
 - [PIN Module](#pin-module)
+- [Threat Codes](#threat-codes)
 
 ---
 
@@ -49,6 +59,33 @@ Then run:
 ```bash
 flutter pub get
 ```
+
+| Requirement | Minimum |
+|---|---|
+| Flutter / Dart | 3.44 / 3.12 |
+| Android | 7.0 (API 24) |
+| iOS | 14.0 |
+
+---
+
+## Upgrading from 1.x
+
+Some settings that had no effect in 1.x are now enforced, and can block your app
+or its connections. Check these before you release:
+
+1. **SSL pins:** a wrong pin now blocks the connection. Generate pins again if they
+   came from `CertificatePinGenerator.fromPemCertificate()`. Pins made with the
+   OpenSSL command stay the same. See [SSL Pinning](#ssl-pinning).
+2. **`expectedSignatures`:** an Android app signed with any other certificate is now
+   blocked. For Google Play, use the **app signing key**, not the upload key. See
+   [Get Your App Signature](#3-get-your-app-signature).
+3. **`banking` and `enterprise` presets:** they now block untrusted accessibility
+   services.
+4. **`EncryptedString`:** old text still decrypts. Encrypt it again to get the new
+   protection.
+
+The [changelog](https://github.com/girija-gurung/app_fortress/blob/main/CHANGELOG.md)
+lists every change.
 
 ---
 
@@ -84,20 +121,20 @@ The easiest way to protect your app:
 
 ```dart
 class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       home: SecurityGate(
-        // Called when security check fails (blocking threats detected)
+        // Called when a threat blocks the app
         onSecurityCheckFailed: (status) {
-          print('Threats: ${status.threats}');
+          debugPrint('Threats: ${status.threats}');
         },
-        // Called when security check passes
+        // Called when nothing blocks the app
         onSecurityCheckPassed: (status) {
-          print('Security OK');
+          debugPrint('Security OK');
         },
-        // Custom loading widget (optional)
-        loadingWidget: const CircularProgressIndicator(),
         // Your app content
         child: const HomePage(),
       ),
@@ -105,6 +142,10 @@ class MyApp extends StatelessWidget {
   }
 }
 ```
+
+If a threat is found that doesn't block, the gate shows a warning that the user can
+dismiss. Replace the default screens with `loadingWidget`, `blockedBuilder` and
+`warningBuilder`.
 
 ### Manual Security Check
 
@@ -114,18 +155,15 @@ For more control over security handling:
 Future<void> checkSecurity() async {
   final status = await AppFortress.runSecurityCheck();
 
-  if (status.isSecure) {
-    // All clear - proceed with app
-    navigateToHome();
-  } else {
-    // Handle threats
-    for (final threat in status.threats) {
-      print('${threat.code}: ${threat.message} (blocking: ${threat.isBlocking})');
-    }
+  // Includes threats that don't block
+  for (final threat in status.threats) {
+    debugPrint('${threat.code}: ${threat.message} (blocking: ${threat.isBlocking})');
+  }
 
-    if (status.shouldBlock) {
-      showBlockedScreen();
-    }
+  if (status.shouldBlock) {
+    showBlockedScreen();
+  } else {
+    navigateToHome();
   }
 }
 ```
@@ -140,7 +178,7 @@ Future<void> checkSecurity() async {
 
 #### Development Configuration (Permissive)
 
-For development and testing - all checks pass, nothing blocks:
+For development and testing. The checks still run and report, but nothing blocks:
 
 ```dart
 await AppFortress.configure(
@@ -165,7 +203,7 @@ SecurityConfig(
 
 #### Production Configuration (Strict)
 
-For release builds - maximum security:
+For release builds:
 
 ```dart
 await AppFortress.configure(
@@ -177,6 +215,22 @@ await AppFortress.configure(
     blockOnAdb: false,    // Optional (set true for high-security)
   ),
 );
+```
+
+This is equivalent to:
+```dart
+SecurityConfig(
+  expectedSignatures: ['...'],
+  allowRootedDevices: false,   // Block rooted devices
+  allowEmulators: false,       // Block emulators
+  allowDebugMode: false,       // Block debug builds
+  blockOnHooking: true,        // Block Frida/Xposed
+  blockOnDebugger: true,       // Block debugger
+  blockOnProxy: true,          // Block proxy/MITM
+  blockOnVpn: false,           // Allow VPN
+  blockOnDeveloperOptions: false, // Optional: block developer options
+  blockOnAdb: false,           // Optional: block USB debugging
+)
 ```
 
 #### Policy Presets (Recommended)
@@ -200,26 +254,13 @@ final enterprise = SecurityConfig.enterprise(
 );
 ```
 
-Preset summary:
-- `banking`: blocks root/emulator/debugger/hooking/proxy/debug build/ADB/untrusted accessibility services
-- `consumer`: blocks root/debugger/hooking/debug build, detects others
-- `enterprise`: blocks root/emulator/debugger/hooking/proxy/VPN/debug build/ADB/untrusted accessibility services
+| Blocks on | `banking` | `consumer` | `enterprise` |
+|---|---|---|---|
+| Root/jailbreak, debugger, hooking, debug build, wrong signature | ✅ | ✅ | ✅ |
+| Emulator, proxy, ADB, untrusted accessibility service | ✅ | - | ✅ |
+| VPN | - | - | ✅ |
 
-This is equivalent to:
-```dart
-SecurityConfig(
-  expectedSignatures: ['...'],
-  allowRootedDevices: false,   // Block rooted devices
-  allowEmulators: false,       // Block emulators
-  allowDebugMode: false,       // Block debug builds
-  blockOnHooking: true,        // Block Frida/Xposed
-  blockOnDebugger: true,       // Block debugger
-  blockOnProxy: true,          // Block proxy/MITM
-  blockOnVpn: false,           // Allow VPN
-  blockOnDeveloperOptions: false, // Optional: block developer options
-  blockOnAdb: false,           // Optional: block USB debugging
-)
-```
+Every preset still reports the threats that it doesn't block.
 
 #### Custom Configuration
 
@@ -242,37 +283,78 @@ await AppFortress.configure(
 );
 ```
 
-### SSL Pinning Bootstrap Helper
+### Configuration Options Reference
 
-For paynow-style initialization, you can build pin config with asset certificates
-in one call:
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `expectedSignatures` | `List<String>` | `[]` | SHA-256 fingerprints of valid app signatures. On Android, any other signature blocks. Not used on iOS |
+| `allowRootedDevices` | `bool` | `false` | If `true`, rooted/jailbroken devices won't block |
+| `allowEmulators` | `bool` | `false` | If `true`, emulators/simulators won't block |
+| `allowDebugMode` | `bool` | `false` | If `true`, debug builds won't block |
+| `blockOnHooking` | `bool` | `true` | If `true`, Frida/Xposed detection blocks |
+| `blockOnDebugger` | `bool` | `true` | If `true`, debugger attachment blocks |
+| `blockOnProxy` | `bool` | `true` | If `true`, HTTP proxy detection blocks |
+| `blockOnVpn` | `bool` | `false` | If `true`, VPN connection blocks |
+| `blockOnDeveloperOptions` | `bool` | `false` | If `true`, Android Developer Options enabled blocks |
+| `blockOnAdb` | `bool` | `false` | If `true`, Android USB debugging (ADB) enabled blocks |
+| `blockOnUntrustedAccessibilityService` | `bool` | `false` | If `true`, an untrusted Android accessibility service blocks |
+
+Available presets:
+- `SecurityConfig.development()`
+- `SecurityConfig.production(...)`
+- `SecurityConfig.banking(...)`
+- `SecurityConfig.consumer(...)`
+- `SecurityConfig.enterprise(...)`
+
+---
+
+## SSL Pinning
+
+A pin is the SHA-256 of the server's public key. Get it from the live server:
+
+```bash
+openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null 2>/dev/null | \
+  openssl x509 -pubkey -noout | \
+  openssl pkey -pubin -outform der | \
+  openssl dgst -sha256 -binary | \
+  openssl enc -base64
+```
+
+Then pin it for one client, or for every `dart:io` HTTP client in the app:
+
+```dart
+final pinConfig = CertificatePinConfig.production(
+  pins: {
+    'api.example.com': [
+      'BASE64_SPKI_PIN_1',
+      'BASE64_SPKI_PIN_2', // backup key, for rotation
+    ],
+  },
+);
+
+// One client
+final pinned = PinnedHttpClient(config: pinConfig);
+
+// Or the whole app
+HttpOverrides.global = PinnedHttpOverrides(
+  config: pinConfig,
+  // Optional: called once per host when a pin mismatch blocks it
+  onPinMismatch: (host, serverPin, issuer) {
+    // Report it, for example to Crashlytics
+  },
+);
+```
+
+If you already ship the server's certificate as an asset, load it as a fallback for
+the pins:
 
 ```dart
 final pinConfig = await CertificatePinConfig.fromAssetCertificates(
   pins: {
-    'api.example.com': [
-      'BASE64_SPKI_PIN_1',
-      'BASE64_SPKI_PIN_2', // key rotation
-    ],
+    'api.example.com': ['BASE64_SPKI_PIN_1', 'BASE64_SPKI_PIN_2'],
   },
   certificateAssetPaths: {
-    // Optional legacy fallback (full cert bytes)
     'api.example.com': 'assets/certificates/fullchain.pem',
-  },
-  allowOnFailure: false, // true only for local development
-);
-
-final pinned = PinnedHttpClient(config: pinConfig);
-```
-
-Or install globally for all `dart:io` HTTP clients:
-
-```dart
-HttpOverrides.global = PinnedHttpOverrides(
-  config: pinConfig,
-  // Optional: called once per host when a pin mismatch blocks it.
-  onPinMismatch: (host, serverPin, issuer) {
-    // Report it, for example to Crashlytics.
   },
 );
 ```
@@ -298,29 +380,6 @@ How pinning behaves:
   that fails normal validation.
 - Only traffic from `dart:io` clients is covered, not WebViews or native SDKs.
 - Always include a backup pin, or a key change will lock out installed apps.
-
-### Configuration Options Reference
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `expectedSignatures` | `List<String>` | `[]` | SHA-256 fingerprints of valid app signatures. On Android, any other signature blocks. Not used on iOS |
-| `allowRootedDevices` | `bool` | `false` | If `true`, rooted/jailbroken devices won't block |
-| `allowEmulators` | `bool` | `false` | If `true`, emulators/simulators won't block |
-| `allowDebugMode` | `bool` | `false` | If `true`, debug builds won't block |
-| `blockOnHooking` | `bool` | `true` | If `true`, Frida/Xposed detection blocks |
-| `blockOnDebugger` | `bool` | `true` | If `true`, debugger attachment blocks |
-| `blockOnProxy` | `bool` | `true` | If `true`, HTTP proxy detection blocks |
-| `blockOnVpn` | `bool` | `false` | If `true`, VPN connection blocks |
-| `blockOnDeveloperOptions` | `bool` | `false` | If `true`, Android Developer Options enabled blocks |
-| `blockOnAdb` | `bool` | `false` | If `true`, Android USB debugging (ADB) enabled blocks |
-| `blockOnUntrustedAccessibilityService` | `bool` | `false` | If `true`, an untrusted Android accessibility service blocks |
-
-Available presets:
-- `SecurityConfig.development()`
-- `SecurityConfig.production(...)`
-- `SecurityConfig.banking(...)`
-- `SecurityConfig.consumer(...)`
-- `SecurityConfig.enterprise(...)`
 
 ---
 
@@ -375,10 +434,9 @@ SecurityConfig.production(
 
 #### 4. ProGuard Rules
 
-Add to `android/app/proguard-rules.pro`:
+The plugin's own rules are applied to your app automatically. For attestation, add to
+`android/app/proguard-rules.pro`:
 ```proguard
-# App Fortress
--keep class com.app.fortress.** { *; }
 -keep class com.google.android.play.core.integrity.** { *; }
 ```
 
@@ -437,29 +495,31 @@ Initialize the plugin with your settings:
 ```dart
 await AppFortress.configure(
   cloudProjectNumber: 123456789,  // Required for Android attestation
-  config: SecurityConfig(...),     // Optional security configuration
+  config: const SecurityConfig(), // Optional: these are the defaults
 );
 ```
 
 #### `AppFortress.runSecurityCheck()`
 
-Run a comprehensive security check:
+Run every check and apply your `SecurityConfig`:
 
 ```dart
 final status = await AppFortress.runSecurityCheck();
 
-print(status.isSecure);    // true if no blocking threats
-print(status.shouldBlock); // true if any blocking threat detected
-print(status.threats);     // List<SecurityThreat>
+print(status.isSecure);    // true if no threat blocks
+print(status.shouldBlock); // true if any threat blocks
+print(status.threats);     // every threat found, blocking or not
 ```
 
 #### `AppFortress.quickSecurityCheck()`
 
-Run a faster security check (no attestation):
+Run the same checks, except for `DEBUG_BUILD` and `UNTRUSTED_INSTALL_SOURCE`:
 
 ```dart
 final status = await AppFortress.quickSecurityCheck();
 ```
+
+Neither method requests attestation. See [Attestation](#attestation).
 
 ### Individual Checks
 
@@ -476,7 +536,7 @@ final isDebugger = await AppFortress.isDebuggerAttached();
 // Hooking framework detection (Frida, Xposed, etc.)
 final isHooked = await AppFortress.isHookingDetected();
 
-// HTTP Proxy detection
+// HTTP proxy detection
 final isProxy = await AppFortress.isProxyEnabled();
 
 // VPN detection
@@ -526,6 +586,10 @@ final result = await AppFortress.requestAttestation(
 print(result.token);    // Send to your server for verification
 print(result.platform); // 'android' or 'ios'
 ```
+
+Create the nonce on your server, use it once, and check it there. Android accepts
+16 to 500 characters of URL-safe Base64. A failure throws `AttestationException`
+with a `code`.
 
 To tie the proof to one request, so that it can't be reused for another, hash the
 request and use these instead:
@@ -597,7 +661,7 @@ Detects rooted Android devices and jailbroken iOS devices through multiple layer
 - Cydia, Sileo, Zebra apps
 - Jailbreak file paths
 - Symbolic link checks
-- Fork ability test
+- Writing outside the sandbox
 - Dynamic library inspection
 
 ### Emulator Detection
@@ -614,9 +678,8 @@ Detects rooted Android devices and jailbroken iOS devices through multiple layer
 
 **Android:**
 - `Debug.isDebuggerConnected()`
-- JDWP thread detection
-- TracerPid check
-- Native ptrace detection
+- TracerPid, in native code
+- Debuggable builds, so a debug build always reports `DEBUGGER_DETECTED`
 
 **iOS:**
 - sysctl P_TRACED flag
@@ -627,11 +690,8 @@ Detects rooted Android devices and jailbroken iOS devices through multiple layer
 Detects runtime manipulation frameworks:
 
 **Android:**
-- Frida (ports 27042/27043, /proc/maps, and its code and threads if it was renamed)
-- Xposed Framework
-- LSPosed
-- Magisk Hide
-- Substrate
+- Frida (default port, loaded libraries and memory maps, and its code and threads if it was renamed)
+- Xposed and Substrate libraries
 
 **iOS:**
 - Frida port check, and its code and threads if it was renamed
@@ -670,7 +730,7 @@ Detects HTTP proxies that could intercept traffic:
 
 **Android:**
 - NetworkCapabilities TRANSPORT_VPN
-- Network interface names (tun, tap, ppp)
+- Network interface names (tun, tap, ppp, ipsec)
 - Route table analysis
 
 **iOS:**
@@ -737,14 +797,14 @@ class MyApp extends StatelessWidget {
 
 ```dart
 SecurityGate(
-  blockedWidget: (status) => Scaffold(
+  blockedBuilder: (context, status) => Scaffold(
     body: Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const Icon(Icons.security, size: 64, color: Colors.red),
           const Text('Security Alert'),
-          ...status.threats.map((t) => Text(t.message)),
+          ...status.threats.where((t) => t.isBlocking).map((t) => Text(t.message)),
         ],
       ),
     ),
@@ -807,6 +867,8 @@ Notes:
 * Do not call `disableScreenProtection()` while a PIN view is shown: it would remove `FLAG_SECURE` from the window.
 * Keys are never stored in the package: the RSA public key comes from your server per session, and the transport key is created per operation.
 
+---
+
 ## Threat Codes
 
 | Code | Severity | Description |
@@ -820,9 +882,12 @@ Notes:
 | `DEVELOPER_OPTIONS_ENABLED` | Medium | Android Developer Options enabled |
 | `ADB_ENABLED` | High | Android USB debugging enabled |
 | `UNTRUSTED_ACCESSIBILITY_SERVICE` | High | Android accessibility service from an untrusted source |
-| `DEBUG_BUILD` | Low | App is debug build |
+| `DEBUG_BUILD` | Low | Android debug build |
 | `UNTRUSTED_INSTALL_SOURCE` | Low | Android app not installed from a trusted store; never blocks |
 | `SIGNATURE_MISMATCH` | Critical | Android app signed with a certificate not in `expectedSignatures` |
+
+`quickSecurityCheck()` uses `ROOT_DETECTED` and `EMULATOR_DETECTED` on both platforms.
+`runSecurityCheck()` uses `JAILBREAK_DETECTED` and `SIMULATOR_DETECTED` on iOS.
 
 ---
 
@@ -832,10 +897,9 @@ MIT License - see [LICENSE](LICENSE)
 
 ## Contributing
 
-Contributions welcome! Please read our contributing guidelines.
+Issues and pull requests are welcome. Run `dart format .`, `flutter analyze` and
+`flutter test` before you open one.
 
 ## Support
 
-- [Report bugs](https://github.com/girija-gurung/app_fortress/issues)
-- [Request features](https://github.com/girija-gurung/app_fortress/issues)
-- [Documentation](https://github.com/girija-gurung/app_fortress#readme)
+- [Report a bug or request a feature](https://github.com/girija-gurung/app_fortress/issues)

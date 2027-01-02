@@ -79,8 +79,8 @@ class CertificatePinConfig {
 
   /// Convenience builder that loads legacy certificate bytes from Flutter assets.
   ///
-  /// This mirrors paynow-style bootstrap integration where SPKI pins are primary
-  /// and certificate bytes are a compatibility fallback.
+  /// The SPKI [pins] are primary, and the certificate bytes are a compatibility
+  /// fallback.
   ///
   /// If an asset can't be loaded, its host stays pinned, so connections to it
   /// fail unless one of its [pins] matches.
