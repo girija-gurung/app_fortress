@@ -10,17 +10,24 @@ import io.flutter.plugin.common.MethodChannel
  */
 internal object CaptureRegistry {
 
-    var channel: MethodChannel? = null
-
     private val captures = HashMap<String, PinCapture>()
     private val revealViews = HashMap<String, SecurePinView>()
 
     // ------------------------------------------------------------------------ PIN screens
 
-    /** The capture [id], created with these settings if Dart has not created it yet. */
-    fun getOrCreate(id: String, pinLength: Int, strictDeviceIntegrity: Boolean): PinCapture =
+    /**
+     * The capture [id], created with these settings if Dart has not created it yet. Its events go to
+     * [channel], the one of the engine that shows the PIN screen: an app can run more engines, for
+     * example to handle push messages in the background.
+     */
+    fun getOrCreate(
+        id: String,
+        pinLength: Int,
+        strictDeviceIntegrity: Boolean,
+        channel: MethodChannel,
+    ): PinCapture =
         captures.getOrPut(id) {
-            PinCapture(pinLength, strictDeviceIntegrity).also { it.listener = Forwarder(id) }
+            PinCapture(pinLength, strictDeviceIntegrity).also { it.listener = Forwarder(id, channel) }
         }
 
     fun get(id: String): PinCapture =
@@ -30,6 +37,15 @@ internal object CaptureRegistry {
         val capture = captures.remove(id) ?: return
         capture.clearAll()
         capture.listener = null
+    }
+
+    /** Wipes and forgets the captures of an engine that is going away. */
+    fun disposeAll(channel: MethodChannel) {
+        val ids = captures.filterValues { (it.listener as? Forwarder)?.channel === channel }.keys
+        ids.toList().forEach { id ->
+            captures[id]?.listener = null // the engine can no longer receive events
+            dispose(id)
+        }
     }
 
     // ---------------------------------------------------------------------- View widgets
@@ -48,7 +64,10 @@ internal object CaptureRegistry {
     // ------------------------------------------------------------------------- events
 
     /** Sends the SDK's events to Dart: counts, field names, yes/no and codes only. */
-    private class Forwarder(private val captureId: String) : PinCapture.Listener {
+    private class Forwarder(
+        private val captureId: String,
+        val channel: MethodChannel,
+    ) : PinCapture.Listener {
         override fun onFieldChanged(fieldId: String, length: Int, complete: Boolean) =
             send("onFieldChanged", "field" to fieldId, "length" to length, "complete" to complete)
 
@@ -64,7 +83,7 @@ internal object CaptureRegistry {
             send("onRevealChanged", "field" to fieldId, "shown" to shown)
 
         private fun send(method: String, vararg values: Pair<String, Any?>) {
-            channel?.invokeMethod(method, mapOf<String, Any?>("capture" to captureId, *values))
+            channel.invokeMethod(method, mapOf<String, Any?>("capture" to captureId, *values))
         }
     }
 }

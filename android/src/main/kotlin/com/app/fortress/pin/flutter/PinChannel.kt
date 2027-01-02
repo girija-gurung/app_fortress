@@ -23,16 +23,16 @@ internal class PinChannel : MethodCallHandler {
         val ch = MethodChannel(binding.binaryMessenger, CHANNEL)
         ch.setMethodCallHandler(this)
         channel = ch
-        CaptureRegistry.channel = ch
-        binding.platformViewRegistry.registerViewFactory(VIEW_TYPE_KEYPAD, PinKeypadFactory())
+        binding.platformViewRegistry.registerViewFactory(VIEW_TYPE_KEYPAD, PinKeypadFactory(ch))
         binding.platformViewRegistry.registerViewFactory(VIEW_TYPE_REVEAL, PinRevealFactory())
-        binding.platformViewRegistry.registerViewFactory(VIEW_TYPE_DIGITS, PinDigitsFactory())
+        binding.platformViewRegistry.registerViewFactory(VIEW_TYPE_DIGITS, PinDigitsFactory(ch))
     }
 
     fun detach() {
-        channel?.setMethodCallHandler(null)
+        val ch = channel ?: return
+        ch.setMethodCallHandler(null)
+        CaptureRegistry.disposeAll(ch)
         channel = null
-        CaptureRegistry.channel = null
     }
 
     override fun onMethodCall(call: MethodCall, result: Result) {
@@ -44,6 +44,7 @@ internal class PinChannel : MethodCallHandler {
                         call.str("capture"),
                         call.argument<Number>("pinLength")?.toInt() ?: 4,
                         call.argument<Boolean>("strictDeviceIntegrity") ?: false,
+                        checkNotNull(channel) { "Not attached to an engine" },
                     )
                     result.success(null)
                 }

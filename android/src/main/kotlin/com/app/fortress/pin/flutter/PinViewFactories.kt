@@ -6,6 +6,7 @@ import com.app.fortress.pin.PinCapture
 import com.app.fortress.pin.ui.SecurePinDigitsView
 import com.app.fortress.pin.ui.SecurePinKeypad
 import com.app.fortress.pin.ui.SecurePinView
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
@@ -23,10 +24,11 @@ internal const val VIEW_TYPE_KEYPAD = "app_fortress/pin_keypad"
 internal const val VIEW_TYPE_REVEAL = "app_fortress/pin_reveal"
 internal const val VIEW_TYPE_DIGITS = "app_fortress/pin_digits"
 
-private fun captureFor(p: Map<*, *>): PinCapture = CaptureRegistry.getOrCreate(
+private fun captureFor(p: Map<*, *>, channel: MethodChannel): PinCapture = CaptureRegistry.getOrCreate(
     p["capture"] as String,
     (p["pinLength"] as? Number)?.toInt() ?: PinCapture.DEFAULT_PIN_LENGTH,
     p["strictDeviceIntegrity"] as? Boolean ?: false,
+    channel,
 )
 
 /** Theme values from Dart: colours (ARGB, may arrive as Long) and dp sizes. */
@@ -52,7 +54,8 @@ private fun theme(context: Context, p: Map<*, *>) =
     Theme(p["theme"] as? Map<*, *>, context.resources.displayMetrics.density)
 
 /** The secure keypad of a PIN screen. */
-internal class PinKeypadFactory : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+internal class PinKeypadFactory(private val channel: MethodChannel) :
+    PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
         val p = args as Map<*, *>
         val view = SecurePinKeypad(context)
@@ -66,7 +69,7 @@ internal class PinKeypadFactory : PlatformViewFactory(StandardMessageCodec.INSTA
             dp("keySpacing") { view.keySpacingPx = it }
             flag("randomised") { view.isKeypadRandomised = it }
         }
-        view.capture = captureFor(p)
+        view.capture = captureFor(p, channel)
         return object : PlatformView {
             override fun getView(): View = view
             override fun dispose() {
@@ -77,7 +80,8 @@ internal class PinKeypadFactory : PlatformViewFactory(StandardMessageCodec.INSTA
 }
 
 /** The eye: draws one field's digits over the Dart boxes while the capture reveals them. */
-internal class PinDigitsFactory : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+internal class PinDigitsFactory(private val channel: MethodChannel) :
+    PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
         val p = args as Map<*, *>
         val view = SecurePinDigitsView(context)
@@ -88,7 +92,7 @@ internal class PinDigitsFactory : PlatformViewFactory(StandardMessageCodec.INSTA
             color("textColor") { view.textColor = it }
             dp("textSize") { view.textSizePx = it }
         }
-        view.capture = captureFor(p)
+        view.capture = captureFor(p, channel)
         return object : PlatformView {
             override fun getView(): View = view
             override fun dispose() {
