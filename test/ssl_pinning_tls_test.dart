@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:app_fortress/src/protection/ssl_pinning.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Computed with OpenSSL (see the command on CertificatePinGenerator), so these
@@ -90,6 +92,35 @@ void main() {
       await expectRejected(
         get(await serve('other_key', key: 'other'), pinTo([goodPin])),
       );
+    });
+
+    test('says so when the pin came from the old generator', () async {
+      // Before 1.1.0 it hashed only the header of the key, which is the same
+      // for every 2048-bit RSA key, so the pin must not be accepted.
+      final oldPin = base64.encode(
+        sha256.convert([0x30, 0x82, 0x01, 0x22]).bytes,
+      );
+      await expectLater(
+        get(await serve('good'), pinTo([oldPin])),
+        throwsA(
+          isA<HandshakeException>().having(
+            (e) => e.message,
+            'message',
+            contains('before 1.1.0'),
+          ),
+        ),
+      );
+      await expectLater(
+        get(await serve('good'), pinTo([otherPin])),
+        throwsA(
+          isA<HandshakeException>().having(
+            (e) => e.message,
+            'message',
+            isNot(contains('before 1.1.0')),
+          ),
+        ),
+      );
+      expect(requests, 0);
     });
 
     test('rejects every server when no usable pin is configured', () async {

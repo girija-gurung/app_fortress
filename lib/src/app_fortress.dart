@@ -198,8 +198,8 @@ class AppFortress {
   /// - hides content from accessibility services that are not declared as
   ///   accessibility tools (Android 14+). Screen readers keep working.
   ///
-  /// Returns whether it was applied: always false on iOS, where apps can't do
-  /// either.
+  /// Returns whether all of it was applied: always false on iOS, where apps can't
+  /// do any of this.
   static Future<bool> enableOverlayProtection() {
     return _platform.enableOverlayProtection();
   }
