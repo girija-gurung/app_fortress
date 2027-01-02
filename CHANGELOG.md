@@ -25,6 +25,9 @@
   * Android: `AppFortress.requestIntegrityToken()` returns a Play Integrity standard token for a request hash. `prepareIntegrityToken()` makes the first one faster.
   * iOS: `AppFortress.createAppAttestKey()` and `signWithAppAttestKey()`. The app saves the key ID after the server accepts it, and can replace a key the server doesn't know.
 * Android: Play Integrity library updated to 1.4.0.
+* Android: `runSecurityCheck()`, `quickSecurityCheck()` and `SecurityGate` now check `SecurityConfig.expectedSignatures` and report `SIGNATURE_MISMATCH`. The list was ignored before; only `verifySignature()` worked.
+  * **Behavior change:** an app whose certificate isn't in the list is blocked. For Google Play, list the **app signing key**, not the upload key, before you update.
+* `SecurityGate` shows the reason that blocked the app. It could show a more severe threat that doesn't block. Added `SecurityStatus.highestBlockingThreat`.
 
 ## 1.0.4
 

@@ -11,9 +11,9 @@ class AppSecurityConfig {
   // Get from: Google Cloud Console > Project Settings
   static const int cloudProjectNumber = 123456789;
 
-  // Your app's release signing certificate SHA-256 fingerprint
-  // Get with: keytool -list -v -keystore your-release.keystore
-  // Or from Google Play Console > App Integrity
+  // SHA-256 fingerprint of the certificate your app is installed with (Android).
+  // Google Play: the app signing key in Play Console, not your upload key.
+  // Otherwise: keytool -list -v -keystore your-release.keystore
   static const List<String> expectedSignatures = [
     // Add your release signature here (remove colons)
     // Example: 'A1B2C3D4E5F6...'

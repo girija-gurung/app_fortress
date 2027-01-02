@@ -301,7 +301,7 @@ How pinning behaves:
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `expectedSignatures` | `List<String>` | `[]` | SHA-256 fingerprints of valid app signatures |
+| `expectedSignatures` | `List<String>` | `[]` | SHA-256 fingerprints of valid app signatures. On Android, any other signature blocks. Not used on iOS |
 | `allowRootedDevices` | `bool` | `false` | If `true`, rooted/jailbroken devices won't block |
 | `allowEmulators` | `bool` | `false` | If `true`, emulators/simulators won't block |
 | `allowDebugMode` | `bool` | `false` | If `true`, debug builds won't block |
@@ -346,7 +346,12 @@ await AppFortress.configure(
 
 #### 3. Get Your App Signature
 
-For release builds:
+**If you publish on Google Play**, copy the SHA-256 of the **app signing key** from
+Play Console > App signing. Don't use your upload key: Google signs the app again,
+so installs from Google Play would be blocked. If the page lists previous app
+signing keys, add those too.
+
+For release builds that you sign and distribute yourself:
 ```bash
 keytool -list -v -keystore your-release.keystore | grep SHA256
 ```
@@ -362,6 +367,9 @@ SecurityConfig.production(
   expectedSignatures: ['A1B2C3D4E5F6...'], // SHA-256 without colons
 )
 ```
+
+`runSecurityCheck()`, `quickSecurityCheck()` and `SecurityGate` then report
+`SIGNATURE_MISMATCH` and block an app signed with any other certificate.
 
 #### 4. ProGuard Rules
 
@@ -779,7 +787,7 @@ Future<void> secureApiCall() async {
 | `ADB_ENABLED` | High | Android USB debugging enabled |
 | `UNTRUSTED_ACCESSIBILITY_SERVICE` | High | Android accessibility service from an untrusted source |
 | `DEBUG_BUILD` | Low | App is debug build |
-| `SIGNATURE_MISMATCH` | Critical | App signature mismatch |
+| `SIGNATURE_MISMATCH` | Critical | Android app signed with a certificate not in `expectedSignatures` |
 
 ---
 

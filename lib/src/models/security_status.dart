@@ -29,7 +29,12 @@ class SecurityStatus {
       threats.where((t) => t.isBlocking).toList();
 
   /// Get highest severity threat
-  SecurityThreat? get highestThreat {
+  SecurityThreat? get highestThreat => _highest(threats);
+
+  /// Get highest severity threat among those that block the app
+  SecurityThreat? get highestBlockingThreat => _highest(blockingThreats);
+
+  static SecurityThreat? _highest(List<SecurityThreat> threats) {
     if (threats.isEmpty) return null;
     return threats
         .reduce((a, b) => a.severity.index > b.severity.index ? a : b);
