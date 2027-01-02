@@ -1,12 +1,13 @@
 package com.app.fortress.pin.crypto
 
+import java.math.BigInteger
+import java.security.GeneralSecurityException
 import java.security.KeyPairGenerator
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.MGF1ParameterSpec
 import javax.crypto.Cipher
 import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
-import org.bouncycastle.util.encoders.Hex
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -95,10 +96,7 @@ class PinCryptoTest {
             .apply { initialize(2048) }
             .generateKeyPair()
         val publicKey = keyPair.public as RSAPublicKey
-        val pkcs1Der = org.bouncycastle.asn1.pkcs.RSAPublicKey(
-            publicKey.modulus,
-            publicKey.publicExponent,
-        ).getEncoded("DER")
+        val pkcs1Der = pkcs1(publicKey.modulus, publicKey.publicExponent)
         val tk = PinCrypto.newTransportKey()
 
         val wrapped = PinCrypto.wrapTransportKey(tk, pkcs1Der)
@@ -110,6 +108,58 @@ class PinCryptoTest {
             OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT),
         )
         assertArrayEquals(tk, cipher.doFinal(wrapped))
+    }
+
+    /** Key generated with `openssl rsa -RSAPublicKey_out -outform DER`. */
+    @Test
+    fun parseRsaPublicKey_readsOpenSslKey() {
+        val der = hex(
+                "3082010a0282010100b73c98ffb82970eaa23d31a21fbc0c1f0d9576d5e36e0b92a743960baf" +
+                "05abae5e158219b0b03c142aa88c76cef0e39d9a99545d2721f45f12bb54f2f0521d45b3e172" +
+                "a3f987d6c7cb82f5ff0749b3ba7480db4a35ea4bf69592de661a2c6d5fef67b8eb643166b28f" +
+                "39349038935e4e936ded04e9434e6f3a2266cc2802280125549a8867f4e4f1c705ccb68516d0" +
+                "09e031f4d8cc7895e99e44f06d5458580b68e51291403e29c80904cc8346cf366e7d7b3fff3b" +
+                "ead4358f2510ddaa87695adbde80f5d46925e1337f8c359d22d7a55bbf82f5d1f9184ad23056" +
+                "a76b973341c605eafe496931aa35458cca4472f2d33f7f730b8698190960405a14f533c3d902" +
+                "03010001",
+        )
+
+        val key = PinCrypto.parseRsaPublicKey(der)
+
+        // The modulus is the 256 bytes before the five-byte exponent field (02 03 01 00 01).
+        assertEquals(BigInteger(1, der.copyOfRange(der.size - 261, der.size - 5)), key.modulus)
+        assertEquals(BigInteger.valueOf(65537), key.publicExponent)
+    }
+
+    @Test
+    fun parseRsaPublicKey_readsEveryKeySize() {
+        listOf(1024, 2048, 3072, 4096).forEach { bits ->
+            val expected = rsaPublicKey(bits)
+
+            val key = PinCrypto.parseRsaPublicKey(pkcs1(expected.modulus, expected.publicExponent))
+
+            assertEquals(expected.modulus, key.modulus)
+            assertEquals(expected.publicExponent, key.publicExponent)
+        }
+    }
+
+    @Test
+    fun parseRsaPublicKey_notExactlyOnePkcs1Key_isRejected() {
+        val publicKey = rsaPublicKey(2048)
+        val der = pkcs1(publicKey.modulus, publicKey.publicExponent)
+        mapOf(
+            "empty" to ByteArray(0),
+            "garbage" to ByteArray(270) { it.toByte() },
+            "truncated" to der.copyOf(der.size - 1),
+            "trailing byte" to der + 0,
+            "X.509 instead of PKCS#1" to publicKey.encoded,
+        ).forEach { (name, bytes) ->
+            val error = runCatching { PinCrypto.parseRsaPublicKey(bytes) }.exceptionOrNull()
+            assertTrue(
+                "$name: $error",
+                error is IllegalArgumentException || error is GeneralSecurityException,
+            )
+        }
     }
 
     @Test
@@ -236,7 +286,27 @@ class PinCryptoTest {
             }
     }
 
-    private fun hex(value: String): ByteArray = Hex.decode(value)
+    private fun hex(value: String): ByteArray =
+        value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+    private fun rsaPublicKey(bits: Int): RSAPublicKey =
+        KeyPairGenerator.getInstance("RSA")
+            .apply { initialize(bits) }
+            .generateKeyPair().public as RSAPublicKey
+
+    /** PKCS#1 RSAPublicKey DER: SEQUENCE { modulus INTEGER, publicExponent INTEGER }. */
+    private fun pkcs1(modulus: BigInteger, exponent: BigInteger): ByteArray =
+        tlv(0x30, tlv(0x02, modulus.toByteArray()) + tlv(0x02, exponent.toByteArray()))
+
+    private fun tlv(tag: Int, content: ByteArray): ByteArray {
+        val size = content.size
+        val header = when {
+            size < 0x80 -> byteArrayOf(tag.toByte(), size.toByte())
+            size < 0x100 -> byteArrayOf(tag.toByte(), 0x81.toByte(), size.toByte())
+            else -> byteArrayOf(tag.toByte(), 0x82.toByte(), (size shr 8).toByte(), size.toByte())
+        }
+        return header + content
+    }
 
     private fun nibbles(block: ByteArray): IntArray =
         IntArray(block.size * 2) { i ->

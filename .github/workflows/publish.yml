@@ -1,0 +1,191 @@
+name: Test and publish
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  # The only way to publish: run it by hand from a version tag.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The version the package is developed with. Raise it on purpose, so a new
+  # Flutter release cannot break the checks on its own.
+  FLUTTER_VERSION: 3.44.4
+
+jobs:
+  test:
+    name: Test package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install package dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Check Dart formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analyze package
+        run: flutter analyze
+
+      - name: Test package
+        run: flutter test
+
+      - name: Validate package for publishing
+        run: dart pub publish --dry-run
+
+      - name: Install example dependencies
+        working-directory: example
+        run: flutter pub get --enforce-lockfile
+
+      - name: Check example formatting
+        working-directory: example
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analyze example
+        working-directory: example
+        run: flutter analyze
+
+      - name: Test example
+        working-directory: example
+        run: flutter test
+
+  android:
+    name: Build and test Android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          # Maven Central refuses downloads when shared runners ask too often.
+          cache: gradle
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      # Release, because only release builds run R8 with consumer-rules.pro.
+      - name: Build example
+        working-directory: example
+        run: flutter build apk --release
+
+      - name: Run Android unit tests
+        working-directory: example/android
+        run: ./gradlew :app_fortress:testDebugUnitTest
+
+  ios:
+    name: Build and test iOS
+    runs-on: macos-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Build example
+        working-directory: example
+        run: flutter build ios --simulator --debug
+
+      - name: Run iOS unit tests
+        working-directory: example/ios
+        run: |
+          device=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid // empty')
+          if [ -z "$device" ]; then
+            echo "::error::No iPhone simulator is available."
+            exit 1
+          fi
+          xcodebuild test \
+            -workspace Runner.xcworkspace \
+            -scheme Runner \
+            -destination "platform=iOS Simulator,id=$device"
+
+  sonar:
+    name: SonarCloud quality gate
+    # SonarCloud scans every pull request and push to main by itself. This only
+    # makes publishing depend on its result for the released commit.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      checks: read
+    steps:
+      - name: Check SonarCloud's result for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=SonarCloud%20Code%20Analysis" \
+            --jq '[.check_runs[] | select(.app.slug == "sonarqubecloud")][0].conclusion // "missing"')
+          if [ "$result" != success ]; then
+            echo "::error::SonarCloud's result for $GITHUB_SHA is '$result', not 'success'."
+            exit 1
+          fi
+
+  publish:
+    name: Publish to pub.dev
+    # pub.dev only accepts GitHub Actions publishes that run from a tag.
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - test
+      - android
+      - ios
+      - sonar
+    runs-on: ubuntu-latest
+    # Waits for a reviewer's approval once every job above has passed.
+    environment: pub.dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # A tag can point at any commit, including one that was never reviewed.
+      - name: Check the tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main."
+            exit 1
+          fi
+
+      # Logs in to pub.dev with GitHub's OIDC token; flutter-action does not.
+      # It goes first so that Flutter's own Dart is the one used below.
+      - name: Set up pub.dev login
+        uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Publish package
+        run: dart pub publish --force

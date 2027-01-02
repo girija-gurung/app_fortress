@@ -98,9 +98,7 @@ class SecurityConfig {
   /// Banking/fintech preset - maximum hardening.
   ///
   /// Recommended for payment, wallet, and high-risk transaction flows.
-  factory SecurityConfig.banking({
-    required List<String> expectedSignatures,
-  }) {
+  factory SecurityConfig.banking({required List<String> expectedSignatures}) {
     return SecurityConfig(
       expectedSignatures: expectedSignatures,
       allowRootedDevices: false,
@@ -117,9 +115,7 @@ class SecurityConfig {
   }
 
   /// Consumer preset - balanced security with minimal user friction.
-  factory SecurityConfig.consumer({
-    required List<String> expectedSignatures,
-  }) {
+  factory SecurityConfig.consumer({required List<String> expectedSignatures}) {
     return SecurityConfig(
       expectedSignatures: expectedSignatures,
       allowRootedDevices: false,
@@ -180,7 +176,7 @@ class SecurityConfig {
       blockOnAdb: blockOnAdb ?? this.blockOnAdb,
       blockOnUntrustedAccessibilityService:
           blockOnUntrustedAccessibilityService ??
-              this.blockOnUntrustedAccessibilityService,
+          this.blockOnUntrustedAccessibilityService,
     );
   }
 

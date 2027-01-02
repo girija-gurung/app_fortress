@@ -21,8 +21,9 @@ void main() {
           if (defaultTargetPlatform == TargetPlatform.iOS) {
             throw PlatformException(code: 'UNSUPPORTED');
           }
-          return (call.arguments['expectedSignatures'] as List)
-              .contains(signature);
+          return (call.arguments['expectedSignatures'] as List).contains(
+            signature,
+          );
         case 'runFullSecurityCheck':
           return {'isSecure': true, 'threats': threats, 'timestamp': 0};
         case 'getUntrustedAccessibilityServices':
@@ -75,8 +76,9 @@ void main() {
     }
   });
 
-  testWidgets('the blocked screen names the threat that blocks',
-      (tester) async {
+  testWidgets('the blocked screen names the threat that blocks', (
+    tester,
+  ) async {
     threats = [
       {
         'code': ThreatCodes.emulatorDetected,

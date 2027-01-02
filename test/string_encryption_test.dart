@@ -80,7 +80,10 @@ void main() {
       expect(() => EncryptedString.decode('%%%', key), throwsFormatException);
       expect(() => EncryptedString.decode('AAAA', key), throwsFormatException);
       expect(() => EncryptedString.decode('v2.%%', key), throwsFormatException);
-      expect(() => EncryptedString.decode('v2.AAAA', key), throwsFormatException);
+      expect(
+        () => EncryptedString.decode('v2.AAAA', key),
+        throwsFormatException,
+      );
     });
   });
 

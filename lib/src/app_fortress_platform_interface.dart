@@ -28,10 +28,7 @@ abstract class AppFortressPlatform extends PlatformInterface {
   }
 
   /// Configure the plugin
-  Future<bool> configure({
-    int? cloudProjectNumber,
-    SecurityConfig? config,
-  }) {
+  Future<bool> configure({int? cloudProjectNumber, SecurityConfig? config}) {
     throw UnimplementedError('configure() has not been implemented.');
   }
 
@@ -48,13 +45,15 @@ abstract class AppFortressPlatform extends PlatformInterface {
   /// Get Play Integrity ready (Android only)
   Future<void> prepareIntegrityToken() {
     throw UnimplementedError(
-        'prepareIntegrityToken() has not been implemented.');
+      'prepareIntegrityToken() has not been implemented.',
+    );
   }
 
   /// Request a Play Integrity standard token (Android only)
   Future<String> requestIntegrityToken({required String requestHash}) {
     throw UnimplementedError(
-        'requestIntegrityToken() has not been implemented.');
+      'requestIntegrityToken() has not been implemented.',
+    );
   }
 
   /// Create and attest an App Attest key (iOS only)
@@ -68,13 +67,15 @@ abstract class AppFortressPlatform extends PlatformInterface {
     required Uint8List clientDataHash,
   }) {
     throw UnimplementedError(
-        'signWithAppAttestKey() has not been implemented.');
+      'signWithAppAttestKey() has not been implemented.',
+    );
   }
 
   /// Get device security info
   Future<DeviceSecurityInfo> getDeviceSecurityInfo() {
     throw UnimplementedError(
-        'getDeviceSecurityInfo() has not been implemented.');
+      'getDeviceSecurityInfo() has not been implemented.',
+    );
   }
 
   /// Check if rooted/jailbroken
@@ -120,7 +121,8 @@ abstract class AppFortressPlatform extends PlatformInterface {
   /// Check if Android developer options are enabled
   Future<bool> isDeveloperOptionsEnabled() {
     throw UnimplementedError(
-        'isDeveloperOptionsEnabled() has not been implemented.');
+      'isDeveloperOptionsEnabled() has not been implemented.',
+    );
   }
 
   /// Check if Android USB debugging (ADB) is enabled
@@ -130,29 +132,36 @@ abstract class AppFortressPlatform extends PlatformInterface {
 
   /// Enable screenshot/screen-recording protection where supported.
   Future<bool> enableScreenProtection() {
-    throw UnimplementedError('enableScreenProtection() has not been implemented.');
+    throw UnimplementedError(
+      'enableScreenProtection() has not been implemented.',
+    );
   }
 
   /// Disable screenshot/screen-recording protection where supported.
   Future<bool> disableScreenProtection() {
-    throw UnimplementedError('disableScreenProtection() has not been implemented.');
+    throw UnimplementedError(
+      'disableScreenProtection() has not been implemented.',
+    );
   }
 
   /// Enable protection against overlays and untrusted accessibility services.
   Future<bool> enableOverlayProtection() {
     throw UnimplementedError(
-        'enableOverlayProtection() has not been implemented.');
+      'enableOverlayProtection() has not been implemented.',
+    );
   }
 
   /// Disable overlay protection.
   Future<bool> disableOverlayProtection() {
     throw UnimplementedError(
-        'disableOverlayProtection() has not been implemented.');
+      'disableOverlayProtection() has not been implemented.',
+    );
   }
 
   /// Package names of enabled Android accessibility services that are not trusted
   Future<List<String>> getUntrustedAccessibilityServices() {
     throw UnimplementedError(
-        'getUntrustedAccessibilityServices() has not been implemented.');
+      'getUntrustedAccessibilityServices() has not been implemented.',
+    );
   }
 }

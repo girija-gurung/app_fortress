@@ -49,8 +49,8 @@ void main() {
     return Uri.parse('https://localhost:${server.port}/');
   }
 
-  SecurityContext trusted() => SecurityContext()
-    ..setTrustedCertificates('test/certs/ca.pem');
+  SecurityContext trusted() =>
+      SecurityContext()..setTrustedCertificates('test/certs/ca.pem');
 
   Future<int> get(Uri url, CertificatePinConfig config) async {
     final pinned = PinnedHttpClient(config: config, context: trusted());
@@ -79,17 +79,12 @@ void main() {
     });
 
     test('accepts a full certificate hash', () async {
-      expect(
-        await get(await serve('good'), pinTo([goodCertificateHash])),
-        200,
-      );
+      expect(await get(await serve('good'), pinTo([goodCertificateHash])), 200);
     });
 
     test('matches the configured hostname case-insensitively', () async {
       final config = pinTo([goodPin], host: 'LocalHost');
-      await expectRejected(
-        get(await serve('other_key', key: 'other'), config),
-      );
+      await expectRejected(get(await serve('other_key', key: 'other'), config));
       expect(await get(await serve('good'), config), 200);
     });
 
@@ -210,10 +205,7 @@ void main() {
       servers.add(server);
       server.listen((request) => request.response.redirect(target));
       await expectRejected(
-        get(
-          Uri.parse('https://localhost:${server.port}/'),
-          pinTo([goodPin]),
-        ),
+        get(Uri.parse('https://localhost:${server.port}/'), pinTo([goodPin])),
       );
     });
 
@@ -308,9 +300,7 @@ void main() {
         ...File('test/certs/good.pem').readAsBytesSync(),
         ...File('test/certs/ca.pem').readAsBytesSync(),
       ]);
-      await expectRejected(
-        get(await serve('other_key', key: 'other'), config),
-      );
+      await expectRejected(get(await serve('other_key', key: 'other'), config));
       expect(await get(await serve('good'), config), 200);
     });
 
@@ -468,8 +458,10 @@ void main() {
       final client = newClient(pinTo([goodPin]))
         ..connectionTimeout = const Duration(milliseconds: 200);
       await expectLater(
-        getWith(client, Uri.parse('https://localhost:${silent.port}/'))
-            .timeout(const Duration(seconds: 5)),
+        getWith(
+          client,
+          Uri.parse('https://localhost:${silent.port}/'),
+        ).timeout(const Duration(seconds: 5)),
         throwsA(isA<SocketException>()),
       );
     });

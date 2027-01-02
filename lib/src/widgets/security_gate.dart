@@ -33,7 +33,7 @@ class SecurityGate extends StatefulWidget {
 
   /// Custom warning widget
   final Widget Function(BuildContext, SecurityStatus, VoidCallback)?
-      warningBuilder;
+  warningBuilder;
 
   /// Callback when security check fails
   final void Function(SecurityStatus)? onSecurityCheckFailed;
@@ -157,12 +157,15 @@ class _DefaultLoadingWidget extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: CircularProgressIndicator(strokeWidth: 3)),
+                width: 48,
+                height: 48,
+                child: CircularProgressIndicator(strokeWidth: 3),
+              ),
               SizedBox(height: 24),
-              Text('Verifying security...',
-                  style: TextStyle(fontSize: 16, color: Colors.grey)),
+              Text(
+                'Verifying security...',
+                style: TextStyle(fontSize: 16, color: Colors.grey),
+              ),
             ],
           ),
         ),
@@ -188,9 +191,10 @@ class _DefaultBlockedWidget extends StatelessWidget {
               children: [
                 const Icon(Icons.shield_outlined, size: 80, color: Colors.red),
                 const SizedBox(height: 24),
-                const Text('Security Check Failed',
-                    style:
-                        TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                const Text(
+                  'Security Check Failed',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 16),
                 Text(
                   status.highestBlockingThreat?.message ??
@@ -208,19 +212,30 @@ class _DefaultBlockedWidget extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Detected Issues:',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, color: Colors.red)),
+                      const Text(
+                        'Detected Issues:',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red,
+                        ),
+                      ),
                       const SizedBox(height: 8),
-                      ...status.blockingThreats.map((t) => Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Row(children: [
-                              const Icon(Icons.error_outline,
-                                  size: 16, color: Colors.red),
+                      ...status.blockingThreats.map(
+                        (t) => Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline,
+                                size: 16,
+                                color: Colors.red,
+                              ),
                               const SizedBox(width: 8),
                               Expanded(child: Text(t.message)),
-                            ]),
-                          )),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -249,12 +264,16 @@ class _DefaultWarningWidget extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.warning_amber_rounded,
-                    size: 80, color: Colors.orange),
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 80,
+                  color: Colors.orange,
+                ),
                 const SizedBox(height: 24),
-                const Text('Security Warning',
-                    style:
-                        TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                const Text(
+                  'Security Warning',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 16),
                 Text(
                   'Some security concerns detected. You may continue with limited functionality.',
@@ -267,7 +286,8 @@ class _DefaultWarningWidget extends StatelessWidget {
                   child: ElevatedButton(
                     onPressed: onContinue,
                     style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16)),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
                     child: const Text('Continue Anyway'),
                   ),
                 ),
@@ -298,20 +318,24 @@ class _DefaultErrorWidget extends StatelessWidget {
               children: [
                 const Icon(Icons.error_outline, size: 80, color: Colors.grey),
                 const SizedBox(height: 24),
-                const Text('Verification Error',
-                    style:
-                        TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                const Text(
+                  'Verification Error',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 16),
-                Text('Unable to verify security. Please try again.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16, color: Colors.grey[600])),
+                Text(
+                  'Unable to verify security. Please try again.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+                ),
                 const SizedBox(height: 32),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: onRetry,
                     style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16)),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
                     child: const Text('Retry'),
                   ),
                 ),
