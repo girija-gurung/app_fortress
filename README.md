@@ -515,7 +515,7 @@ await FortressPin.disposeCapture(id);
 
 Notes:
 * Android only for now (tested on Android 7.0, API 24, and later). On iOS every call answers `PIN_NOT_SUPPORTED`.
-* Do not call `disableScreenProtection()` while a PIN view is shown: it would remove `FLAG_SECURE` from the window.
+* `disableScreenProtection()` does not expose a PIN view: while one is shown, the screen stays protected and the call returns false.
 * Keys are never stored in the package: the RSA public key comes from your server per session, and the transport key is created per operation.
 
 ## Threat Codes

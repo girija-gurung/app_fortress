@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.view.View
-import android.view.WindowManager
 import android.util.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -28,6 +27,7 @@ import com.google.android.play.core.integrity.StandardIntegrityManager.PrepareIn
 import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenProvider
 import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenRequest
 import com.google.android.play.core.integrity.model.StandardIntegrityErrorCode
+import com.app.fortress.pin.ui.SecureWindowFlag
 import com.app.fortress.security.*
 import java.security.MessageDigest
 import android.os.Build
@@ -192,12 +192,7 @@ class AppFortressPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         screenProtectionEnabled = enabled
         val currentActivity = activity ?: return false
         return try {
-            if (enabled) {
-                currentActivity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            } else {
-                currentActivity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
-            true
+            SecureWindowFlag.setByApp(currentActivity.window, enabled)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to toggle screen protection", e)
             false
