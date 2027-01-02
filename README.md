@@ -64,7 +64,6 @@ of platform code:
 | **SSL pinning**: public key pins for every `dart:io` connection | ✅ | ✅ |
 | **Screen protection**: keeps the app out of screenshots and recordings | ✅ | Best effort |
 | **Overlay protection**: hides overlays and drops touches that pass through them | ✅ | - |
-| **PIN module**: native PIN entry and encryption; the PIN never reaches Dart | ✅ | - |
 | **String encryption**: hides strings from a search of the app binary | ✅ | ✅ |
 
 > **Know the limits.** Checks that run on the device can be bypassed by an attacker who
@@ -485,38 +484,6 @@ A debug build on Android always reports `DEBUGGER_DETECTED`. Developer system bu
 include emulators without the Play Store and some custom ROMs.
 
 </details>
-
-## PIN Module
-
-Native PIN entry and encryption for apps that send PINs to a server whose HSM opens them. The PIN never reaches Dart.
-
-| Part | What it does |
-|---|---|
-| Keypad and digits field | Native platform views (`FortressPinViews.keypad`, `FortressPinViews.digits`). Each key press goes into a native buffer. |
-| PIN capture | One native buffer per field (`createCapture`, `addField`). Wiped after encryption, when the app goes to the background, and on dispose. |
-| Encryption | `encryptSet`, `encryptReset`, `encryptChange`: ISO 9564 Format 1 PIN block, encrypted under a one-time 3DES transport key, which is wrapped with the server's RSA public key (RSA-OAEP-SHA256, MGF1 SHA-256). |
-| PIN View | `FortressPinViews.reveal` with `prepareReveal`, `showPin` and `clearReveal`: the view keeps its own one-time key, decrypts the PIN block from the server and shows it. |
-| Screen protection | `FLAG_SECURE` while a PIN view is shown, shared with any flag the app set. |
-
-What Dart receives: field names, digit counts, yes/no answers, the wrapped key, the encrypted PIN blocks and error codes. Never a digit, a clear PIN, a clear PIN block or a clear key.
-
-```dart
-final id = FortressPin.newId('pin');
-FortressPin.listen(id, myListener);              // counts, focus, done, wiped
-await FortressPin.createCapture(id, 4, false);
-await FortressPin.addField(id, 'new');
-await FortressPin.addField(id, 'confirm');
-// show AndroidView(viewType: FortressPinViews.keypad, ...) and the digits views
-final enc = await FortressPin.encryptNewPin('encryptSet', id, 'new', 'confirm', rsaPublicKeyBase64);
-// enc['wrappedTransportKeyBase64'], enc['pinBlockBase64'] -> send to your server
-FortressPin.unlisten(id);
-await FortressPin.disposeCapture(id);
-```
-
-Notes:
-* Android only for now (tested on Android 7.0, API 24, and later). On iOS every call answers `PIN_NOT_SUPPORTED`.
-* `disableScreenProtection()` does not expose a PIN view: while one is shown, the screen stays protected and the call returns false.
-* Keys are never stored in the package: the RSA public key comes from your server per session, and the transport key is created per operation.
 
 ## Threat Codes
 

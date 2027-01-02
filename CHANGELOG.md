@@ -26,7 +26,6 @@ Some settings that had no effect before are now enforced, and can block your app
 * iOS: Swift Package Manager support. CocoaPods continues to work.
 * Android: overlay protection with `AppFortress.enableOverlayProtection()` and `disableOverlayProtection()`. The plugin now declares the `HIDE_OVERLAY_WINDOWS` permission, which is granted at install.
 * Android: `AppFortress.getUntrustedAccessibilityServices()`, the `UNTRUSTED_ACCESSIBILITY_SERVICE` threat code and `SecurityConfig.blockOnUntrustedAccessibilityService`.
-* Android: the PIN module (`FortressPin`), for apps that send PINs to a server whose HSM opens them. It has a native keypad, digits field and PIN View. PINs stay in native memory and are wiped after use; Dart only receives counts, yes/no answers, ciphertext and error codes. PIN blocks are ISO 9564 Format 1 under a one-time 3DES key, wrapped with RSA-OAEP-SHA256. iOS answers `PIN_NOT_SUPPORTED` for now.
 * `SecurityStatus.highestBlockingThreat`.
 
 ### Changed
