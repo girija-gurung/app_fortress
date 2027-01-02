@@ -1,9 +1,9 @@
 name: app_fortress
 description: Production-grade multi-layer app security - SSL Pinning, Anti-Debug, Code Obfuscation, Play Integrity (Android), App Attest (iOS), Root/Jailbreak detection, and Native C protection layer.
-version: 1.0.4
-homepage: https://github.com/girija870/app_fortress
-repository: https://github.com/girija870/app_fortress
-issue_tracker: https://github.com/girija870/app_fortress/issues
+version: 2.0.0
+homepage: https://github.com/girija-gurung/app_fortress
+repository: https://github.com/girija-gurung/app_fortress
+issue_tracker: https://github.com/girija-gurung/app_fortress/issues
 
 environment:
   sdk: ^3.12.0

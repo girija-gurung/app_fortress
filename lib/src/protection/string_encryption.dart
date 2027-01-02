@@ -23,7 +23,7 @@ import 'package:crypto/crypto.dart';
 class EncryptedString {
   EncryptedString._();
 
-  // Not a base64 character, so text from before 1.1.0 never starts with this.
+  // Not a base64 character, so text from before 2.0.0 never starts with this.
   static const _prefix = 'v2.';
   static const _saltLength = 16;
   static const _tagLength = 32;
@@ -41,7 +41,7 @@ class EncryptedString {
   /// Decrypt a string (use at runtime)
   ///
   /// Throws [FormatException] if [encrypted] was altered or [key] is wrong. Text
-  /// encrypted before 1.1.0 still decrypts, but without that check: encrypt it
+  /// encrypted before 2.0.0 still decrypts, but without that check: encrypt it
   /// again.
   static String decode(String encrypted, String key) {
     _checkKey(key);

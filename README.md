@@ -20,6 +20,7 @@ Production-grade multi-layer security for Flutter applications.
 | **Overlay Protection** | Blocks overlay attacks and screen-reading malware | ✅ | - |
 | **Accessibility Abuse Detection** | Untrusted accessibility services | ✅ | - |
 | **Signature Verification** | App tampering detection | ✅ | Use App Attest |
+| **PIN Module** | Native PIN entry, encryption and display; the PIN never reaches Dart | ✅ | - |
 | **Native Security** | C/C++ security layer | ✅ | - |
 
 ## Table of Contents
@@ -41,7 +42,7 @@ Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  app_fortress: ^1.0.0
+  app_fortress: ^2.0.0
 ```
 
 Then run:
@@ -820,6 +821,7 @@ Notes:
 | `ADB_ENABLED` | High | Android USB debugging enabled |
 | `UNTRUSTED_ACCESSIBILITY_SERVICE` | High | Android accessibility service from an untrusted source |
 | `DEBUG_BUILD` | Low | App is debug build |
+| `UNTRUSTED_INSTALL_SOURCE` | Low | Android app not installed from a trusted store; never blocks |
 | `SIGNATURE_MISMATCH` | Critical | Android app signed with a certificate not in `expectedSignatures` |
 
 ---
@@ -834,6 +836,6 @@ Contributions welcome! Please read our contributing guidelines.
 
 ## Support
 
-- [Report bugs](https://github.com/girija870/app_fortress/issues)
-- [Request features](https://github.com/girija870/app_fortress/issues)
-- [Documentation](https://github.com/girija870/app_fortress#readme)
+- [Report bugs](https://github.com/girija-gurung/app_fortress/issues)
+- [Request features](https://github.com/girija-gurung/app_fortress/issues)
+- [Documentation](https://github.com/girija-gurung/app_fortress#readme)

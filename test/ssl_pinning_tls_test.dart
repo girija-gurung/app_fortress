@@ -95,7 +95,7 @@ void main() {
     });
 
     test('says so when the pin came from the old generator', () async {
-      // Before 1.1.0 it hashed only the header of the key, which is the same
+      // Before 2.0.0 it hashed only the header of the key, which is the same
       // for every 2048-bit RSA key, so the pin must not be accepted.
       final oldPin = base64.encode(
         sha256.convert([0x30, 0x82, 0x01, 0x22]).bytes,
@@ -106,7 +106,7 @@ void main() {
           isA<HandshakeException>().having(
             (e) => e.message,
             'message',
-            contains('before 1.1.0'),
+            contains('before 2.0.0'),
           ),
         ),
       );
@@ -116,7 +116,7 @@ void main() {
           isA<HandshakeException>().having(
             (e) => e.message,
             'message',
-            isNot(contains('before 1.1.0')),
+            isNot(contains('before 2.0.0')),
           ),
         ),
       );

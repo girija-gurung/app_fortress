@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
 * Android: added the PIN module (`FortressPin`, channel `app_fortress/pin`): a native secure keypad and digits field, PIN buffers kept in native memory and wiped, ISO 9564 Format 1 PIN blocks under a one-time 3DES key wrapped with RSA-OAEP-SHA256, and a native PIN View. Dart only receives counts, yes/no answers, ciphertext and error codes. iOS answers `PIN_NOT_SUPPORTED` for now.
 * SSL pinning is now enforced on every connection to a pinned host. Before, pins were only checked when a certificate had already failed normal validation, so a trusted certificate with the wrong key was accepted.
