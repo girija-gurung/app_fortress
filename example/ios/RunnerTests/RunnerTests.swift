@@ -29,6 +29,46 @@ class RunnerTests: XCTestCase {
     XCTAssertTrue(isInSecureLayer(newWindow))
   }
 
+  func testBuildFromXcodeIsSideloaded() throws {
+    var info: [String: Any]?
+    let done = expectation(description: "info")
+    AppFortressPlugin().handle(
+      FlutterMethodCall(methodName: "getDeviceSecurityInfo", arguments: nil)
+    ) { result in
+      info = result as? [String: Any]
+      done.fulfill()
+    }
+    wait(for: [done], timeout: 30)
+    XCTAssertEqual(try XCTUnwrap(info)["installSource"] as? String, "sideloaded")
+  }
+
+  func testInstallSource() throws {
+    func profile(certificate: String) throws -> Data {
+      // The plist sits inside a signed file, and the name inside a certificate.
+      let plist = try PropertyListSerialization.data(
+        fromPropertyList: ["DeveloperCertificates": [Data([0x30, 0x0c]) + Data(certificate.utf8)]],
+        format: .xml, options: 0)
+      return Data([0x30, 0x82, 0xff]) + plist + Data([0x00, 0xff])
+    }
+    let testFlight = try profile(certificate: "TestFlight Beta Distribution")
+    let adHoc = try profile(certificate: "Apple Distribution: Example")
+
+    for (hasProfile, data, receipt, expected) in [
+      (true, testFlight, "sandboxReceipt", "testflight"),
+      (true, adHoc, "sandboxReceipt", "sideloaded"),
+      (true, Data("broken".utf8), "sandboxReceipt", "sideloaded"),
+      (true, nil, "receipt", "sideloaded"),
+      (false, nil, "sandboxReceipt", "testflight"),
+      (false, nil, "receipt", "appstore"),
+      (false, nil, nil, "sideloaded"),
+    ] as [(Bool, Data?, String?, String)] {
+      XCTAssertEqual(
+        AppFortressPlugin.installSource(
+          hasProfile: hasProfile, profile: data, receiptName: receipt),
+        expected)
+    }
+  }
+
   private func isInSecureLayer(_ window: UIWindow) -> Bool {
     guard let owner = window.layer.superlayer?.delegate else { return false }
     return String(describing: type(of: owner)).contains("CanvasView")

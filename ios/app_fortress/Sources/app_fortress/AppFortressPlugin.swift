@@ -780,13 +780,39 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
     }
 
     private func getInstallSource() -> String {
-        // Every build has a receipt URL, but only App Store and TestFlight
-        // installs have a file there.
-        guard let receiptURL = Bundle.main.appStoreReceiptURL,
-              FileManager.default.fileExists(atPath: receiptURL.path) else {
-            return "sideloaded"
+        #if targetEnvironment(simulator)
+        return "sideloaded"
+        #else
+        let profile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
+        return Self.installSource(
+            hasProfile: profile != nil,
+            profile: profile.flatMap { try? Data(contentsOf: $0) },
+            receiptName: Bundle.main.appStoreReceiptURL?.lastPathComponent
+        )
+        #endif
+    }
+
+    /// Doesn't look for the receipt file: a TestFlight install may have none.
+    static func installSource(hasProfile: Bool, profile: Data?, receiptName: String?) -> String {
+        if hasProfile {
+            // Development, ad hoc, enterprise or TestFlight, never the App Store.
+            return profile.map(isTestFlightProfile) == true ? "testflight" : "sideloaded"
         }
-        return receiptURL.lastPathComponent == "sandboxReceipt" ? "testflight" : "appstore"
+        guard let receiptName = receiptName else { return "sideloaded" }
+        return receiptName == "sandboxReceipt" ? "testflight" : "appstore"
+    }
+
+    /// TestFlight signs builds again with a certificate that only Apple has.
+    private static func isTestFlightProfile(_ profile: Data) -> Bool {
+        // The profile is a signed file with a plist inside.
+        guard let start = profile.range(of: Data("<?xml".utf8)),
+              let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound..<profile.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(
+                  from: profile.subdata(in: start.lowerBound..<end.upperBound), format: nil
+              ) as? [String: Any],
+              let certificates = plist["DeveloperCertificates"] as? [Data] else { return false }
+        let name = Data("TestFlight Beta Distribution".utf8)
+        return certificates.contains { $0.range(of: name) != nil }
     }
 
     private func runFullSecurityCheck(result: @escaping FlutterResult) {
