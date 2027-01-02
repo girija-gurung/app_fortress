@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Styling hooks for com.app.fortress.pin.ui.SecurePinView. They only tune the look: the SDK
+         owns what is rendered (one hidden card per digit, at most one revealed by tapping). -->
+    <declare-styleable name="SecurePinView">
+        <!-- Digit size on a revealed card. Capped to fit the card. -->
+        <attr name="pinTextSize" format="dimension" />
+        <attr name="pinTextColor" format="color" />
+        <attr name="pinCardWidth" format="dimension" />
+        <attr name="pinCardHeight" format="dimension" />
+        <!-- Gap between cards. Cards shrink uniformly if the row does not fit. -->
+        <attr name="pinCardSpacing" format="dimension" />
+        <attr name="pinCardCornerRadius" format="dimension" />
+        <!-- Revealed side, shown only while a card shows its digit. -->
+        <attr name="pinCardFaceColor" format="color" />
+        <!-- Hidden side: the neutral box and its glyph. -->
+        <attr name="pinCardBackColor" format="color" />
+        <attr name="pinCardBackGlyphColor" format="color" />
+        <attr name="pinCardStrokeColor" format="color" />
+        <!-- Hide all cards, clear and zero-fill after this many milliseconds. Default 30000. -->
+        <attr name="pinRevealTimeoutMillis" format="integer" />
+    </declare-styleable>
+
+    <!-- Styling hooks for com.app.fortress.pin.ui.SecurePinEntryView, the SDK's secure PIN pad.
+         They only tune the look: the keypad logic, masking and security stay with the SDK. -->
+    <declare-styleable name="SecurePinEntryView">
+        <attr name="pinKeyColor" format="color" />
+        <attr name="pinKeyTextColor" format="color" />
+        <!-- A key's fill while it is held down. -->
+        <attr name="pinKeyPressedColor" format="color" />
+        <attr name="pinKeyTextSize" format="dimension" />
+        <attr name="pinKeyCornerRadius" format="dimension" />
+        <attr name="pinKeyHeight" format="dimension" />
+        <!-- Entry progress dots (filled per digit entered; the digits are never shown). -->
+        <attr name="pinDotColor" format="color" />
+        <!-- The step label, e.g. "Enter a new PIN". -->
+        <attr name="pinPromptTextColor" format="color" />
+        <!-- Messages such as "The PINs did not match". -->
+        <attr name="pinErrorTextColor" format="color" />
+        <!-- Per-bank option: shuffle the digit keys for every entry step. Default false. -->
+        <attr name="pinKeypadRandomised" format="boolean" />
+    </declare-styleable>
+</resources>

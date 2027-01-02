@@ -49,6 +49,7 @@ public class AppFortressPlugin: NSObject, FlutterPlugin {
         )
         let instance = AppFortressPlugin()
         registrar.addMethodCallDelegate(instance, channel: channel)
+        PinChannel.register(with: registrar)
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
